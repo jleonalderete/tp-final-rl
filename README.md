@@ -69,6 +69,19 @@ uv run tensorboard --logdir runs     # training curves
 tectonic report/main.tex             # builds report/main.pdf
 ```
 
+### Reproduce the cost-free benchmark
+
+```bash
+uv run python -m tp_final_rl.evaluate --episodes 10000 --grid-points 41 --seed 42 --output-dir runs/2026-12-02_merton_baseline
+```
+
+Use a new output directory for each rerun. The evaluator compares constant daily targets on
+shared market paths. It saves the settings and reference fractions in `config.json`, episode log
+returns in `returns.npz`, estimates and 95% interval half-widths in `summary.csv`, and the figure in
+`merton_baseline.pdf`. In the summary, a positive paired gap means Merton outperformed the policy.
+Each interval is a pointwise normal approximation across independent episodes. The daily-model
+reference integrates the one-step log return and multiplies it by the number of steps.
+
 ## Conventions
 
 Language, workflow, commit format (Conventional Commits), code style, experiment logging, and
