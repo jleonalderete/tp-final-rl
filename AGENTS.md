@@ -7,6 +7,10 @@ analytical fraction, and with proportional costs it must learn the no-trade band
 
 The conventions live in [`CONTRIBUTING.md`](CONTRIBUTING.md) and are followed without exception.
 
+Course context lives in [`docs/course/`](docs/course/README.md): every topic the course covered,
+in order, with what the professors graded and how it maps to this project. Before a modeling
+decision, the report, or oral prep, read its index and the files it points to.
+
 ## Commands
 
 ```bash
