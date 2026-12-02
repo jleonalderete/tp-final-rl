@@ -82,6 +82,15 @@ returns in `returns.npz`, estimates and 95% interval half-widths in `summary.csv
 Each interval is a pointwise normal approximation across independent episodes. The daily-model
 reference integrates the one-step log return and multiplies it by the number of steps.
 
+### Run a PPO training smoke test
+
+```bash
+uv run python -m tp_final_rl.train --seeds 11 --steps 1000 --output-dir runs/YYYY-MM-DD_ppo_smoke
+```
+
+Replace `YYYY-MM-DD` with the run date and use a new output directory for each rerun. The command
+trains on CPU and saves the model and TensorBoard logs under `seed_11/` in the run directory.
+
 ## Conventions
 
 Language, workflow, commit format (Conventional Commits), code style, experiment logging, and
