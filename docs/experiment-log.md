@@ -57,3 +57,29 @@ Template:
   half-width is about 0.971 bp. Scaling the half-width by the inverse square root of sample size
   suggests about 603,000 episodes for the half-width to match that gap at the observed variance.
   Use the numerical daily optimum as the reference when evaluating the agent.
+
+### 2026-12-02_ppo_piloto_11_212953
+
+- **Author:** Project team.
+- **Commit:** `322b03b`, verified against the checkout recorded in the local reflog at launch.
+- **Goal:** Check the first PPO training run and inspect the allocation learned from the 25%
+  deterministic initialization.
+- **Configuration:** PPO on CPU with seed 11, 100,000 steps, and the default cost-free one-year
+  environment. The saved policy was evaluated deterministically on 256 additional paths, using
+  per-episode seeds drawn with `default_rng(20261204).integers(0, 2**32, size=256)`.
+
+  ```powershell
+  uv run python -m tp_final_rl.train --seeds 11 --steps 100000 --output-dir runs/2026-12-02_ppo_piloto_11_212953
+  ```
+
+- **Result:** Training took about 106 seconds. The final policy targeted 14.82% at reset and
+  averaged 15.36% across evaluation decisions, with a mean absolute error of 34.64 percentage
+  points from Merton. The realized average annual log growth was 2.32% for PPO and 2.70% for
+  Merton on the same paths. The paired gap (Merton minus PPO) was 38.40 bp, with an approximate
+  95% interval of `[-45.82, 122.63]` bp. Integrating the one-step expected regret of each action
+  with the daily-model quadrature gave 24.01 bp of annual expected regret. The logged critic
+  loss moved from `5.36e-4` at step 2,000 to `4.51e-5` at step 100,000.
+- **Conclusion:** The saved policy moved away from 50% in this pilot. The realized paired gap
+  was imprecise, while the actions and the model-based regret show a clear allocation error.
+  Add deterministic evaluation during training to identify when the policy moves away from
+  Merton, then compare across the three planned training seeds.
