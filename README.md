@@ -65,7 +65,7 @@ uv run pre-commit install    # pre-commit and commit-msg hooks, once per clone
 ```bash
 uv run pre-commit run --all-files    # formatting, linting, type checking, and the other hooks
 uv run pytest                        # tests
-uv run tensorboard --logdir runs     # training curves
+uv run tensorboard --logdir runs     # training and evaluation metrics
 tectonic report/main.tex             # builds report/main.pdf
 ```
 
