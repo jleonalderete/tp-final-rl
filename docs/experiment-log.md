@@ -136,3 +136,40 @@ growth gaps are measured in basis points of log growth over the episode.
   the error also arises with a fixed observation and an immediate terminal reward. Its cause
   remains open. The next planned comparison changes the rollout length from 1,000 to 5,000
   steps while matching the total step budget and training seeds.
+
+### 2026-12-02_ppo_one_day_rollout_comparison
+
+- **Author:** Project team.
+- **Commit:** `e9229104c9656039311bb22e526adbd9c5f16328`.
+- **Goal:** Test whether collecting more experience before each PPO update brings the policy
+  closer to the 50% allocation in the one-day probe.
+- **Configuration:** PPO on CPU, seeds `11`, `22`, and `33`, 100,000 steps per seed, and one-day
+  episodes. The conditions used rollouts of 1,000 and 5,000 steps, yielding 100 and 20 rollout
+  updates respectively. Both used minibatches of 100, 10 epochs per update, and the same
+  optimizer and evaluation settings. Checkpoints used 128 shared paths every 10,000 steps.
+  The final test used 1,024 separate shared paths. Both conditions ran concurrently and
+  finished in about 5 minutes and 23 seconds each.
+
+  ```powershell
+  uv run --locked python -m tp_final_rl.train --seeds 11 22 33 --steps 100000 --horizon 1 --rollout-steps 1000 --output-dir runs/2026-12-02_ppo_one_day_rollout_comparison/rollout_1000
+  uv run --locked python -m tp_final_rl.train --seeds 11 22 33 --steps 100000 --horizon 1 --rollout-steps 5000 --output-dir runs/2026-12-02_ppo_one_day_rollout_comparison/rollout_5000
+  ```
+
+- **Result:** The final allocations and mean absolute errors (MAE) at the 90,000- and
+  100,000-step checkpoints were:
+
+  | Seed | Final target, 1,000 | Final target, 5,000 | Late MAE, 1,000 (pp) | Late MAE, 5,000 (pp) |
+  | ---: | ------------------: | ------------------: | -------------------: | -------------------: |
+  |   11 |              15.38% |              26.94% |                39.45 |                24.07 |
+  |   22 |              27.24% |              31.04% |                23.56 |                19.85 |
+  |   33 |              43.14% |              33.21% |                 5.58 |                16.45 |
+
+  Across the three seeds, the final MAE was 21.41 pp with 1,000 steps and 19.60 pp with 5,000.
+  Mean late MAE was 22.86 pp and 20.12 pp, respectively. The 1,000-step control reproduced the
+  preceding one-day probe's seed 11 metrics exactly. See the per-seed `checkpoints.md` and
+  `metrics.csv` files in the sweep directory for the full curves.
+
+- **Conclusion:** The larger rollout improved the final target and late MAE for seeds 11 and
+  22 and worsened both for seed 33. The closest final target was 43.14%, and all six policies
+  missed the agreed 5 pp tolerance at the final test. The mixed result leaves the 1,000-step
+  rollout as the default for the annual environment.
