@@ -203,5 +203,6 @@ contains `wealth`, `risky_fraction`, `elapsed_days`, `target_fraction`, `risky_g
 Invalid actions and numerical failures preserve the portfolio and market generator state.
 
 Run `uv run pytest` to verify the accounting, numerical error handling, seed behavior, and
-Gymnasium interface contract. These are implementation checks; the policy comparison and
-Merton benchmark remain the sprint's next experiment.
+Gymnasium interface contract. The [benchmark command](../README.md#reproduce-the-cost-free-benchmark)
+runs the separate comparison of fixed policies on shared trajectories. The
+[experiment log](experiment-log.md#2026-12-02_merton_baseline) records the first run.

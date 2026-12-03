@@ -59,8 +59,9 @@ equal to `log(W_final / W_initial)`. Future training settings must preserve that
 Step 1 specification is recorded in [environment.md](environment.md). The Windows symlink
 placeholder is excluded from newline and Markdown formatting so those hooks preserve its Git
 target. Steps 2 and 3 are implemented in `src/tp_final_rl/env.py` and `tests/test_env.py`,
-including Gymnasium validation. Baseline evaluation and the benchmark experiment remain
-the next steps.
+including Gymnasium validation. The baseline evaluator and the first benchmark run complete
+steps 4–6. The [experiment log](experiment-log.md#2026-12-02_merton_baseline) links the figure
+and records the configuration and paired comparisons.
 
 1. **Agree and document the environment specification.** Resolve the proposals above and
    record the accepted choices. Check the local development tools, including the existing
