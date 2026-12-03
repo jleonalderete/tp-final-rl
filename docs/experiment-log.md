@@ -22,6 +22,19 @@ Template:
 - **Conclusion:** what we learned and the next step.
 ```
 
+## PPO checkpoint logs
+
+Each training seed writes a live `seed_<seed>/checkpoints.md` table and a `metrics.csv` file
+under its run directory. Rows tagged `eval` use the same market paths at step zero, every
+10,000 steps by default, and after the final update. The final `test` row uses a separate set
+of market paths. TensorBoard shows the allocation and the benchmark under
+`eval/mean_risky_fraction_pct` and `eval/merton_fraction_pct`.
+
+Action MAE is the average absolute distance from Merton in percentage points. The paired gap
+measures Merton minus PPO on the same paths and reports a 95% interval. Expected shortfall
+uses the daily model's expected log growth for the actions the policy actually chose. Both
+growth gaps are measured in basis points of log growth over the episode.
+
 ## Runs
 
 ### 2026-12-02_merton_baseline
@@ -79,7 +92,12 @@ Template:
   95% interval of `[-45.82, 122.63]` bp. Integrating the one-step expected regret of each action
   with the daily-model quadrature gave 24.01 bp of annual expected regret. The logged critic
   loss moved from `5.36e-4` at step 2,000 to `4.51e-5` at step 100,000.
+
+  | Training steps | Deterministic risky target | Source                   |
+  | -------------: | -------------------------: | ------------------------ |
+  |              0 |                     25.00% | Actor initialization     |
+  |        100,000 |                     15.36% | Mean across 256 episodes |
+
 - **Conclusion:** The saved policy moved away from 50% in this pilot. The realized paired gap
-  was imprecise, while the actions and the model-based regret show a clear allocation error.
-  Add deterministic evaluation during training to identify when the policy moves away from
-  Merton, then compare across the three planned training seeds.
+  had a wide interval. The final actions and model-based regret show a clear allocation error.
+  The checkpoint logs of the next run will show when the policy moves away from Merton.

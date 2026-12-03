@@ -1,8 +1,10 @@
 """Train a PPO policy for the cost-free portfolio environment."""
 
 import argparse
+import csv
 import json
 import math
+from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 
@@ -11,10 +13,15 @@ import torch
 from gymnasium import Env
 from gymnasium.wrappers import RescaleAction
 from stable_baselines3 import PPO
+from stable_baselines3.common.callbacks import BaseCallback
+from torch.utils.tensorboard import SummaryWriter
 
 from tp_final_rl.env import FloatArray, PortfolioConfig, PortfolioEnv
+from tp_final_rl.evaluate import _daily_reference, _merton_fraction, _summarize
 
 _ROLLOUT_STEPS = 1_000
+_EVALUATION_SEED = 20_261_202
+_TEST_SEED = 20_261_203
 
 
 def _training_env(config: PortfolioConfig) -> Env[FloatArray, FloatArray]:
@@ -57,12 +64,146 @@ def _build_ppo(
     return model
 
 
+def _evaluate_policy(
+    predict: Callable[[FloatArray], FloatArray], config: PortfolioConfig, episodes: int, seed: int
+) -> dict[str, float]:
+    market_seed, random_seed = np.random.SeedSequence(seed).spawn(2)
+    seeds = np.random.default_rng(market_seed).integers(0, 2**63, size=episodes)
+    environments = [_training_env(config) for _ in range(episodes)]
+    targets = np.empty((config.horizon, episodes))
+    risky_growth = np.empty_like(targets)
+    safe_growth = np.empty_like(targets)
+    returns = np.zeros(episodes)
+
+    try:
+        observations = np.stack(
+            [
+                env.reset(seed=int(path_seed))[0]
+                for env, path_seed in zip(environments, seeds, strict=True)
+            ]
+        )
+        for day in range(config.horizon):
+            actions = predict(observations)
+            for episode, env in enumerate(environments):
+                observations[episode], reward, _, _, info = env.step(actions[episode])
+                returns[episode] += reward
+                targets[day, episode] = info["target_fraction"]
+                risky_growth[day, episode] = info["risky_growth"]
+                safe_growth[day, episode] = info["safe_growth"]
+    finally:
+        for env in environments:
+            env.close()
+
+    merton = _merton_fraction(config)
+    merton_returns = np.log(merton * risky_growth + (1 - merton) * safe_growth).sum(axis=0)
+    stats = _summarize(np.column_stack((merton_returns, returns)), merton_index=0)
+    # Next-day shocks are independent of the action at the start of that day.
+    _, expected = _daily_reference(config, np.concatenate(([merton], targets.ravel())), merton)
+    random_targets = np.random.default_rng(random_seed).random(targets.shape)
+    random_growth = random_targets * risky_growth + (1 - random_targets) * safe_growth
+
+    return {
+        "mean_risky_fraction_pct": 100 * float(targets.mean()),
+        "merton_fraction_pct": 100 * merton,
+        "action_mae_pp": 100 * float(np.abs(targets - merton).mean()),
+        "expected_shortfall_bp": 10_000 * float(expected[0] - expected[1:].mean()),
+        "paired_gap_bp": 10_000 * float(stats.gap[1]),
+        "paired_ci95_half_width_bp": 10_000 * float(stats.gap_margin[1]),
+        "policy_log_growth_pct": 100 * float(stats.mean[1]),
+        "merton_log_growth_pct": 100 * float(stats.mean[0]),
+        "cash_log_growth_pct": 100 * float(np.log(safe_growth).sum(axis=0).mean()),
+        "all_risky_log_growth_pct": 100 * float(np.log(risky_growth).sum(axis=0).mean()),
+        "random_log_growth_pct": 100 * float(np.log(random_growth).sum(axis=0).mean()),
+    }
+
+
+class _CheckpointEvaluation(BaseCallback):
+    def __init__(
+        self,
+        config: PortfolioConfig,
+        directory: Path,
+        writer: SummaryWriter,
+        interval: int,
+        eval_episodes: int,
+        test_episodes: int,
+    ) -> None:
+        super().__init__()
+        self.config = config
+        self.csv_path = directory / "metrics.csv"
+        self.markdown_path = directory / "checkpoints.md"
+        self.writer = writer
+        self.interval = interval
+        self.eval_episodes = eval_episodes
+        self.test_episodes = test_episodes
+
+    def _on_training_start(self) -> None:
+        self.markdown_path.write_text(
+            "# PPO checkpoint evaluation\n\n"
+            "Log-growth gaps are per episode. Positive gaps favor Merton.\n\n"
+            "| Split | Steps | Risky target (%) | Merton (%) | Action MAE (pp) | "
+            "Expected shortfall (bp) | Paired gap (bp) | Paired 95% CI (bp) |\n"
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |\n",
+            encoding="utf-8",
+        )
+        self._record("eval", self.eval_episodes, _EVALUATION_SEED)
+
+    def _on_rollout_start(self) -> None:
+        # SB3 starts the next rollout after applying the previous gradient updates.
+        if self.num_timesteps and self.num_timesteps % self.interval == 0:
+            self._record("eval", self.eval_episodes, _EVALUATION_SEED)
+
+    def _on_step(self) -> bool:
+        return True
+
+    def _on_training_end(self) -> None:
+        self._record("eval", self.eval_episodes, _EVALUATION_SEED)
+        self._record("test", self.test_episodes, _TEST_SEED)
+
+    def _predict(self, observations: FloatArray) -> FloatArray:
+        actions, _ = self.model.predict(observations, deterministic=True)
+        return np.asarray(actions, dtype=np.float64)
+
+    def _record(self, split: str, episodes: int, seed: int) -> None:
+        metrics = _evaluate_policy(self._predict, self.config, episodes, seed)
+        row = {
+            "split": split,
+            "steps": self.num_timesteps,
+            "episodes": episodes,
+            "seed": seed,
+            **metrics,
+        }
+        write_header = not self.csv_path.exists()
+        with self.csv_path.open("a", encoding="utf-8", newline="") as stream:
+            csv_writer = csv.DictWriter(stream, fieldnames=list(row))
+            if write_header:
+                csv_writer.writeheader()
+            csv_writer.writerow(row)
+
+        gap = metrics["paired_gap_bp"]
+        margin = metrics["paired_ci95_half_width_bp"]
+        with self.markdown_path.open("a", encoding="utf-8") as stream:
+            stream.write(
+                f"| {split} | {self.num_timesteps} | {metrics['mean_risky_fraction_pct']:.2f} | "
+                f"{metrics['merton_fraction_pct']:.2f} | {metrics['action_mae_pp']:.2f} | "
+                f"{metrics['expected_shortfall_bp']:.2f} | {gap:.2f} | "
+                f"[{gap - margin:.2f}, {gap + margin:.2f}] |\n"
+            )
+        for name, value in metrics.items():
+            self.writer.add_scalar(f"{split}/{name}", value, self.num_timesteps)
+        self.writer.flush()
+
+
 def main() -> None:
     """Train a fresh model for each seed and save it with its run settings."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seeds", type=int, nargs="+", default=[11, 22, 33])
     parser.add_argument("--steps", type=int, default=100_000, help="training steps per seed")
     parser.add_argument("--horizon", type=int, default=365, help="steps per episode")
+    parser.add_argument("--eval-every", type=int, default=10_000, help="steps between evaluations")
+    parser.add_argument("--eval-episodes", type=int, default=128, help="paths for each checkpoint")
+    parser.add_argument(
+        "--test-episodes", type=int, default=1_024, help="held-out paths for the final test"
+    )
     parser.add_argument("--output-dir", type=Path, required=True, help="new directory for the run")
     args = parser.parse_args()
     seeds: list[int] = args.seeds
@@ -71,6 +212,10 @@ def main() -> None:
 
     if steps <= 0 or steps % _ROLLOUT_STEPS != 0:
         parser.error(f"steps must be a positive multiple of {_ROLLOUT_STEPS}")
+    if args.eval_every <= 0 or args.eval_every % _ROLLOUT_STEPS != 0:
+        parser.error(f"eval-every must be a positive multiple of {_ROLLOUT_STEPS}")
+    if args.eval_episodes < 2 or args.test_episodes < 2:
+        parser.error("eval-episodes and test-episodes must be at least 2")
     if args.horizon < 1:
         parser.error("horizon must be at least 1")
     if len(seeds) != len(set(seeds)) or any(not 0 <= seed < 2**32 for seed in seeds):
@@ -80,7 +225,17 @@ def main() -> None:
 
     config = PortfolioConfig(horizon=args.horizon)
     directory.mkdir(parents=True)
-    metadata = {"algorithm": "PPO", "environment": asdict(config), "seeds": seeds, "steps": steps}
+    metadata = {
+        "algorithm": "PPO",
+        "environment": asdict(config),
+        "seeds": seeds,
+        "steps": steps,
+        "eval_every": args.eval_every,
+        "eval_episodes": args.eval_episodes,
+        "eval_seed": _EVALUATION_SEED,
+        "test_episodes": args.test_episodes,
+        "test_seed": _TEST_SEED,
+    }
     (directory / "config.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     torch.set_num_threads(1)
 
@@ -89,8 +244,18 @@ def main() -> None:
         seed_directory.mkdir()
         env = _training_env(config)
         try:
-            model = _build_ppo(env, seed, seed_directory / "tensorboard")
-            model.learn(total_timesteps=steps)
+            tensorboard_dir = seed_directory / "tensorboard"
+            model = _build_ppo(env, seed, tensorboard_dir)
+            with SummaryWriter(log_dir=str(tensorboard_dir / "evaluation")) as writer:
+                checkpoint_eval = _CheckpointEvaluation(
+                    config,
+                    seed_directory,
+                    writer,
+                    args.eval_every,
+                    args.eval_episodes,
+                    args.test_episodes,
+                )
+                model.learn(total_timesteps=steps, callback=checkpoint_eval)
             model.save(seed_directory / "model.zip")
         finally:
             env.close()

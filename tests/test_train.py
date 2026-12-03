@@ -1,5 +1,6 @@
 """Tests for the PPO environment adapter and training entry point."""
 
+import csv
 import json
 import subprocess
 import sys
@@ -8,9 +9,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 from stable_baselines3 import PPO
+from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 
-from tp_final_rl.env import PortfolioConfig
-from tp_final_rl.train import _build_ppo, _training_env
+from tp_final_rl.env import FloatArray, PortfolioConfig
+from tp_final_rl.train import _build_ppo, _evaluate_policy, _training_env
 
 
 def test_training_action_range_maps_to_portfolio_fractions() -> None:
@@ -33,6 +35,20 @@ def test_initial_ppo_targets_a_quarter_across_observations() -> None:
     env.close()
 
 
+def test_policy_evaluation_matches_merton_on_each_shared_path() -> None:
+    def predict(observations: FloatArray) -> FloatArray:
+        return np.zeros((observations.shape[0], 1))
+
+    config = PortfolioConfig(horizon=5)
+    metrics = _evaluate_policy(predict, config, episodes=8, seed=42)
+    assert metrics == _evaluate_policy(predict, config, episodes=8, seed=42)
+    assert metrics["mean_risky_fraction_pct"] == pytest.approx(50)
+    assert metrics["action_mae_pp"] == pytest.approx(0)
+    assert metrics["expected_shortfall_bp"] == pytest.approx(0)
+    assert metrics["paired_gap_bp"] == pytest.approx(0)
+    assert metrics["paired_ci95_half_width_bp"] == pytest.approx(0)
+
+
 def test_training_cli_saves_a_loadable_model(tmp_path: Path) -> None:
     directory = tmp_path / "training"
     subprocess.run(
@@ -43,7 +59,13 @@ def test_training_cli_saves_a_loadable_model(tmp_path: Path) -> None:
             "--seeds",
             "11",
             "--steps",
+            "2000",
+            "--eval-every",
             "1000",
+            "--eval-episodes",
+            "2",
+            "--test-episodes",
+            "3",
             "--output-dir",
             str(directory),
         ],
@@ -51,13 +73,34 @@ def test_training_cli_saves_a_loadable_model(tmp_path: Path) -> None:
     )
     settings = json.loads((directory / "config.json").read_text(encoding="utf-8"))
     assert settings["seeds"] == [11]
-    assert settings["steps"] == 1000
+    assert settings["steps"] == 2000
     assert settings["environment"]["horizon"] == 365
     seed_directory = directory / "seed_11"
-    assert list((seed_directory / "tensorboard").rglob("events.out.tfevents.*"))
+    with (seed_directory / "metrics.csv").open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [(row["split"], int(row["steps"])) for row in rows] == [
+        ("eval", 0),
+        ("eval", 1000),
+        ("eval", 2000),
+        ("test", 2000),
+    ]
+    assert float(rows[0]["mean_risky_fraction_pct"]) == pytest.approx(25)
+    assert float(rows[0]["action_mae_pp"]) == pytest.approx(25)
+    assert {int(row["seed"]) for row in rows[:-1]} == {settings["eval_seed"]}
+    assert int(rows[-1]["seed"]) == settings["test_seed"]
+    assert int(rows[-1]["episodes"]) == 3
+    markdown = (seed_directory / "checkpoints.md").read_text(encoding="utf-8")
+    assert "| eval | 0 | 25.00 | 50.00 |" in markdown
+    assert "| test | 2000 |" in markdown
+
+    event_directory = seed_directory / "tensorboard" / "evaluation"
+    event_log = EventAccumulator(str(event_directory)).Reload()
+    fractions = event_log.Scalars("eval/mean_risky_fraction_pct")
+    assert [event.step for event in fractions] == [0, 1000, 2000]
+    assert fractions[0].value == pytest.approx(25)
 
     model = PPO.load(seed_directory / "model.zip", device="cpu")
-    assert model.num_timesteps == 1000
+    assert model.num_timesteps == 2000
     assert model.gamma == 1.0
     action, _ = model.predict(np.array([0.0, 1.0]), deterministic=True)
     assert model.action_space.contains(action)
