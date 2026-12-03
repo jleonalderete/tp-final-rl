@@ -101,3 +101,38 @@ growth gaps are measured in basis points of log growth over the episode.
 - **Conclusion:** The saved policy moved away from 50% in this pilot. The realized paired gap
   had a wide interval. The final actions and model-based regret show a clear allocation error.
   The checkpoint logs of the next run will show when the policy moves away from Merton.
+
+### 2026-12-02_ppo_one_day_11
+
+- **Author:** Project team.
+- **Commit:** `87e2ec593e88b3e6bf5718abd293fef25b78cb47`.
+- **Goal:** Check whether the allocation error seen in the annual pilot also appears when each
+  episode has one decision and the policy starts each decision from the same observation.
+- **Configuration:** PPO on CPU with seed 11 and 100,000 steps. Each episode lasted one day,
+  with `dt = 1/365` and the same market parameters as the annual pilot. Checkpoints used 128
+  paths from evaluation seed `20261202`. The final test used 1,024 paths from seed `20261203`.
+
+  ```powershell
+  uv run python -m tp_final_rl.train --seeds 11 --steps 100000 --horizon 1 --output-dir runs/2026-12-02_ppo_one_day_11
+  ```
+
+- **Result:** Training took about 93 seconds. The final deterministic target was 15.38%, a
+  34.62 percentage-point error from Merton. The daily model's expected shortfall was
+  0.06568 bp per day, equivalent to 23.97 bp per year if held as a fixed daily target. The
+  realized final paired gap was 0.99 bp per day, with an approximate 95% interval of
+  `[-1.27, 3.25]` bp per day. Full results are in `seed_11/checkpoints.md` and
+  `seed_11/metrics.csv` under the run directory.
+
+  | Training steps | Deterministic risky target |
+  | -------------: | -------------------------: |
+  |              0 |                     25.00% |
+  |         10,000 |                     28.43% |
+  |         60,000 |                     14.94% |
+  |         90,000 |                      5.73% |
+  |        100,000 |                     15.38% |
+
+- **Conclusion:** The allocation error reappeared in the one-step probe. The final allocation
+  was close to the annual pilot's 15.36% with the same seed. This comparison establishes that
+  the error also arises with a fixed observation and an immediate terminal reward. Its cause
+  remains open. The next planned comparison changes the rollout length from 1,000 to 5,000
+  steps while matching the total step budget and training seeds.
