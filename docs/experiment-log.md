@@ -196,3 +196,41 @@ growth gaps are measured in basis points of log growth over the episode.
   evaluation records are in `seed_11/` under the run directory.
 - **Conclusion:** The additional 400,000 steps brought seed 11 closer to Merton. The closest
   checkpoint remained 13.26 percentage points from 50%, outside the agreed 5-point tolerance.
+
+### 2026-12-02_ppo_one_day_500k_rollout_comparison
+
+- **Author:** Project team.
+- **Commit:** `01dcab1ac0dc954645931a6c42ad446bfde209d7` for the five new runs. Seed 11 with
+  5,000-step rollouts comes from the preceding 500,000-step run at `f67e86c`. The source code
+  and locked dependencies are identical between those commits.
+- **Goal:** Compare rollout lengths at a 500,000-step budget across three matched seeds.
+- **Configuration:** PPO on CPU with one-day episodes, seeds `11`, `22`, and `33`, and
+  1,000- or 5,000-step rollouts. Both conditions used the same initialization, market,
+  optimizer, and evaluation settings as the 100,000-step comparison. The new 1,000-step
+  arm ran in about 22 minutes and 24 seconds, followed by about 14 minutes and 57 seconds
+  for the two new 5,000-step runs.
+
+  ```powershell
+  uv run --locked python -m tp_final_rl.train --seeds 11 22 33 --steps 500000 --horizon 1 --rollout-steps 1000 --output-dir runs/2026-12-02_ppo_one_day_500k_rollout_comparison/rollout_1000
+  uv run --locked python -m tp_final_rl.train --seeds 22 33 --steps 500000 --horizon 1 --rollout-steps 5000 --output-dir runs/2026-12-02_ppo_one_day_500k_rollout_comparison/rollout_5000
+  ```
+
+- **Result:** The final allocations and the mean absolute errors (MAE) across the
+  490,000- and 500,000-step checkpoints were:
+
+  | Seed | Final target, 1,000 | Final target, 5,000 | Late MAE, 1,000 (pp) | Late MAE, 5,000 (pp) |
+  | ---: | ------------------: | ------------------: | -------------------: | -------------------: |
+  |   11 |               0.00% |              32.34% |                50.00 |                18.23 |
+  |   22 |              32.25% |              34.35% |                18.90 |                16.28 |
+  |   33 |              61.67% |              45.62% |                11.47 |                 4.66 |
+
+  Across the three seeds, final MAE was 26.48 pp with 1,000 steps and 12.56 pp with 5,000.
+  Mean late MAE was 26.79 pp and 13.06 pp, respectively. Seed 33 with 5,000-step rollouts
+  passed the 5 pp action-error and 1 bp annualized expected-shortfall tolerances at both
+  late checkpoints and on the final test. Seed 33 with 1,000-step rollouts reached 49.80%
+  at step 250,000 and moved to 61.67% by the end.
+
+- **Conclusion:** The 5,000-step rollout improved final and late MAE in all three matched
+  seeds at this longer budget. The criterion for recovery was met in one of the three seeds
+  in that condition. The longer budget and larger rollout improved this one-day probe, and
+  recovery across seeds remains unresolved.
