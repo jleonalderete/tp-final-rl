@@ -12,7 +12,7 @@ from stable_baselines3 import PPO
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 
 from tp_final_rl.env import FloatArray, PortfolioConfig
-from tp_final_rl.train import _build_ppo, _evaluate_policy, _training_env
+from tp_final_rl.train import _build_ppo, _evaluate_policy, _training_env, main
 
 
 def test_training_action_range_maps_to_portfolio_fractions() -> None:
@@ -29,6 +29,7 @@ def test_training_action_range_maps_to_portfolio_fractions() -> None:
 def test_initial_ppo_targets_a_quarter_across_observations() -> None:
     env = _training_env(PortfolioConfig())
     model = _build_ppo(env, seed=11)
+    assert model.n_steps == 1000
     observations = np.array([[0.0, 1.0], [0.35, 0.82], [0.9, 0.1]])
     actions, _ = model.predict(observations, deterministic=True)
     np.testing.assert_array_equal(actions, np.full((3, 1), -0.5))
@@ -49,6 +50,26 @@ def test_policy_evaluation_matches_merton_on_each_shared_path() -> None:
     assert metrics["paired_ci95_half_width_bp"] == pytest.approx(0)
 
 
+@pytest.mark.parametrize("option", ["--steps", "--eval-every"])
+def test_cli_rejects_partial_rollout_intervals(
+    option: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    directory = tmp_path / "invalid"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["train", "--rollout-steps", "5000", option, "6000", "--output-dir", str(directory)],
+    )
+    with pytest.raises(SystemExit) as error:
+        main()
+    assert error.value.code == 2
+    assert (
+        f"{option.removeprefix('--')} must be a positive multiple of rollout-steps"
+        in capsys.readouterr().err
+    )
+    assert not directory.exists()
+
+
 def test_training_cli_saves_a_loadable_model(tmp_path: Path) -> None:
     directory = tmp_path / "training"
     subprocess.run(
@@ -60,6 +81,8 @@ def test_training_cli_saves_a_loadable_model(tmp_path: Path) -> None:
             "11",
             "--steps",
             "2000",
+            "--rollout-steps",
+            "500",
             "--eval-every",
             "1000",
             "--eval-episodes",
@@ -74,6 +97,7 @@ def test_training_cli_saves_a_loadable_model(tmp_path: Path) -> None:
     settings = json.loads((directory / "config.json").read_text(encoding="utf-8"))
     assert settings["seeds"] == [11]
     assert settings["steps"] == 2000
+    assert settings["rollout_steps"] == 500
     assert settings["environment"]["horizon"] == 365
     seed_directory = directory / "seed_11"
     with (seed_directory / "metrics.csv").open(encoding="utf-8", newline="") as stream:
@@ -101,6 +125,7 @@ def test_training_cli_saves_a_loadable_model(tmp_path: Path) -> None:
 
     model = PPO.load(seed_directory / "model.zip", device="cpu")
     assert model.num_timesteps == 2000
+    assert model.n_steps == 500
     assert model.gamma == 1.0
     action, _ = model.predict(np.array([0.0, 1.0]), deterministic=True)
     assert model.action_space.contains(action)

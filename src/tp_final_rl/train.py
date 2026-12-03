@@ -31,7 +31,11 @@ def _training_env(config: PortfolioConfig) -> Env[FloatArray, FloatArray]:
 
 
 def _build_ppo(
-    env: Env[FloatArray, FloatArray], seed: int, tensorboard_log: Path | None = None
+    env: Env[FloatArray, FloatArray],
+    seed: int,
+    tensorboard_log: Path | None = None,
+    *,
+    rollout_steps: int = _ROLLOUT_STEPS,
 ) -> PPO:
     model = PPO(
         "MlpPolicy",
@@ -39,7 +43,7 @@ def _build_ppo(
         device="cpu",
         seed=seed,
         learning_rate=3e-4,
-        n_steps=_ROLLOUT_STEPS,
+        n_steps=rollout_steps,
         batch_size=100,
         n_epochs=10,
         gamma=1.0,
@@ -198,6 +202,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seeds", type=int, nargs="+", default=[11, 22, 33])
     parser.add_argument("--steps", type=int, default=100_000, help="training steps per seed")
+    parser.add_argument(
+        "--rollout-steps", type=int, default=_ROLLOUT_STEPS, help="steps collected before an update"
+    )
     parser.add_argument("--horizon", type=int, default=365, help="steps per episode")
     parser.add_argument("--eval-every", type=int, default=10_000, help="steps between evaluations")
     parser.add_argument("--eval-episodes", type=int, default=128, help="paths for each checkpoint")
@@ -208,12 +215,15 @@ def main() -> None:
     args = parser.parse_args()
     seeds: list[int] = args.seeds
     steps: int = args.steps
+    rollout_steps: int = args.rollout_steps
     directory: Path = args.output_dir
 
-    if steps <= 0 or steps % _ROLLOUT_STEPS != 0:
-        parser.error(f"steps must be a positive multiple of {_ROLLOUT_STEPS}")
-    if args.eval_every <= 0 or args.eval_every % _ROLLOUT_STEPS != 0:
-        parser.error(f"eval-every must be a positive multiple of {_ROLLOUT_STEPS}")
+    if rollout_steps < 2:
+        parser.error("rollout-steps must be at least 2")
+    if steps <= 0 or steps % rollout_steps != 0:
+        parser.error("steps must be a positive multiple of rollout-steps")
+    if args.eval_every <= 0 or args.eval_every % rollout_steps != 0:
+        parser.error("eval-every must be a positive multiple of rollout-steps")
     if args.eval_episodes < 2 or args.test_episodes < 2:
         parser.error("eval-episodes and test-episodes must be at least 2")
     if args.horizon < 1:
@@ -230,6 +240,7 @@ def main() -> None:
         "environment": asdict(config),
         "seeds": seeds,
         "steps": steps,
+        "rollout_steps": rollout_steps,
         "eval_every": args.eval_every,
         "eval_episodes": args.eval_episodes,
         "eval_seed": _EVALUATION_SEED,
@@ -245,7 +256,7 @@ def main() -> None:
         env = _training_env(config)
         try:
             tensorboard_dir = seed_directory / "tensorboard"
-            model = _build_ppo(env, seed, tensorboard_dir)
+            model = _build_ppo(env, seed, tensorboard_dir, rollout_steps=rollout_steps)
             with SummaryWriter(log_dir=str(tensorboard_dir / "evaluation")) as writer:
                 checkpoint_eval = _CheckpointEvaluation(
                     config,

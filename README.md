@@ -92,8 +92,10 @@ Replace `YYYY-MM-DD` with the run date and use a new output directory for each r
 trains on CPU and saves the model and TensorBoard logs under `seed_11/` in the run directory.
 Open `seed_11/checkpoints.md` for the evaluation table or select `eval/mean_risky_fraction_pct`
 in TensorBoard to follow the learned allocation. The default interval is 10,000 steps and can
-be changed with `--eval-every`. See the [experiment log](docs/experiment-log.md#ppo-checkpoint-logs)
-for the metric definitions.
+be changed with `--eval-every`. Use `--rollout-steps` to control the number of transitions PPO
+collects per update, which defaults to 1,000. Both `--steps` and `--eval-every` must be multiples
+of the rollout length. See the [experiment log](docs/experiment-log.md#ppo-checkpoint-logs) for
+the metric definitions.
 
 ## Conventions
 
