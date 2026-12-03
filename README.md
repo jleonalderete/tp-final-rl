@@ -23,10 +23,10 @@ Assignment: [`docs/assignment.md`](docs/assignment.md).
 
 ## Deadlines
 
-| What                                                   | When               |
-| ------------------------------------------------------ | ------------------ |
-| Report (up to 10 pages), code, and supporting material | Nov 29, 23:59      |
-| 15-minute oral defense                                 | TBD, around Dec 10 |
+| What                                                   | When         |
+| ------------------------------------------------------ | ------------ |
+| Report (up to 10 pages), code, and supporting material | Dec 6, 23:59 |
+| 15-minute oral defense                                 | Dec 14       |
 
 If the submission exceeds the campus size limit, only the report is uploaded, with a Google
 Drive link to the rest (code, runs, videos).

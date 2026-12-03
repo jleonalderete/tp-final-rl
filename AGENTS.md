@@ -11,6 +11,15 @@ Course context lives in [`docs/course/`](docs/course/README.md): every topic the
 in order, with what the professors graded and how it maps to this project. Before a modeling
 decision, the report, or oral prep, read its index and the files it points to.
 
+## Deadlines
+
+- **Submission:** Sunday, December 6, 2026, at 23:59 (Buenos Aires time): report, code, and
+  supporting material.
+- **Oral defense:** Monday, December 14, 2026.
+
+Weigh every proposal against the time left, and say so when a plan doesn't fit before the
+submission.
+
 ## Commands
 
 ```bash
