@@ -173,3 +173,26 @@ growth gaps are measured in basis points of log growth over the episode.
   22 and worsened both for seed 33. The closest final target was 43.14%, and all six policies
   missed the agreed 5 pp tolerance at the final test. The mixed result leaves the 1,000-step
   rollout as the default for the annual environment.
+
+### 2026-12-02_ppo_one_day_5000_500k_seed11
+
+- **Author:** Project team.
+- **Commit:** `f67e86c2db4eb35ec5d6d1e27173281c31553755`.
+- **Goal:** Measure whether a longer training budget brings seed 11 closer to Merton in the
+  one-day environment.
+- **Configuration:** PPO on CPU with seed 11, one-day episodes, and 5,000-step rollouts.
+  The budget increased from 100,000 to 500,000 steps with evaluation every 10,000. The first
+  100,000 steps of checkpoint metrics exactly match seed 11 of the preceding 5,000-step arm.
+
+  ```powershell
+  uv run --locked python -m tp_final_rl.train --seeds 11 --steps 500000 --horizon 1 --rollout-steps 5000 --output-dir runs/2026-12-02_ppo_one_day_5000_500k_seed11
+  ```
+
+- **Result:** Training took about 460 seconds. The target rose from 26.94% at step 100,000 to
+  32.34% at step 500,000, with a closest checkpoint of 36.74% at step 410,000. The final
+  held-out action MAE was 17.66 percentage points. The daily model's expected shortfall at
+  the final target was 6.24 bp per year if held as a fixed daily target. The realized paired
+  gap was 0.49 bp per day with a 95% interval of `[-0.66, 1.64]` bp per day. The model and
+  evaluation records are in `seed_11/` under the run directory.
+- **Conclusion:** The additional 400,000 steps brought seed 11 closer to Merton. The closest
+  checkpoint remained 13.26 percentage points from 50%, outside the agreed 5-point tolerance.
