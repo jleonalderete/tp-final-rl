@@ -328,3 +328,29 @@ growth gaps are measured in basis points of log growth over the episode.
   while preserving its expectation. Both paired arms used the same number of simulated outcomes.
   This result establishes recovery within tolerance for the three tested seeds on the one-day
   cost-free probe. Annual episodes and transaction costs require separate evaluation.
+
+### 2026-12-05_annual_shock_comparison
+
+- **Commit:** `7ebeb81e891a98b806dae889540c9a94c58b9d80`, clean working tree at launch.
+- **Question:** Does daily antithetic reward averaging recover Merton over a 365-day episode
+  when tomorrow's observation depends on today's decision and market return?
+- **Design:** Three reward modes and three training seeds. Every agent starts at a 25% target,
+  takes 500,000 daily decisions with PPO in 1,000-step rollouts and receives the same
+  primary market innovations for a given seed. The primary shock alone sets realized wealth
+  and tomorrow's risky fraction. The two paired modes average the primary daily log return
+  with one counterfactual daily log return from the same action. Its innovation is either
+  independent or opposite. The single-shock control uses the realized reward alone.
+  A regression test checks every daily state, realized wealth and paired reward using
+  fixed actions under common market paths, including reseeding and consecutive years.
+- **Evaluation:** Deterministic actions on the same 128 ordinary one-shock years per
+  checkpoint, then 1,024 separate shared years in the final test. The primary metric is the
+  mean of the absolute daily deviations from 50%. Each seed must have at most 5 pp error at
+  steps 490,000 and 500,000 and on the held-out test. Report the paired difference in annual
+  log growth (Merton minus policy) with its uncertainty across test years.
+- **Reproduce** with a new output directory for each mode:
+
+  ```powershell
+  foreach ($mode in "single", "independent", "antithetic") {
+      uv run --locked python -m tp_final_rl.train --horizon 365 --steps 500000 --rollout-steps 1000 --reward-mode $mode --seeds 11 22 33 --eval-every 10000 --eval-episodes 128 --test-episodes 1024 --output-dir "runs/2026-12-05_annual_shock_comparison/$mode"
+  }
+  ```
