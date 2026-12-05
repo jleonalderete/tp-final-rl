@@ -93,8 +93,15 @@ def _daily_reference(
                 high = mid
         optimum = (low + high) / 2
 
-    relative_log_returns = np.log1p(relative_returns[:, None] * fractions)
-    expected_returns = config.horizon * (config.r * config.dt + weights @ relative_log_returns)
+    expected_returns = np.empty(fractions.shape, dtype=np.float64)
+    # Checkpoint evaluation can supply a target for every day of every episode.
+    chunk_size = 8_192
+    for start in range(0, fractions.size, chunk_size):
+        chunk = slice(start, start + chunk_size)
+        relative_log_returns = np.log1p(relative_returns[:, None] * fractions[chunk])
+        expected_returns[chunk] = config.horizon * (
+            config.r * config.dt + weights @ relative_log_returns
+        )
     return optimum, expected_returns
 
 
