@@ -354,3 +354,19 @@ growth gaps are measured in basis points of log growth over the episode.
       uv run --locked python -m tp_final_rl.train --horizon 365 --steps 500000 --rollout-steps 1000 --reward-mode $mode --seeds 11 22 33 --eval-every 10000 --eval-episodes 128 --test-episodes 1024 --output-dir "runs/2026-12-05_annual_shock_comparison/$mode"
   }
   ```
+
+- **Result:** All nine runs completed. Held-out mean absolute daily allocation errors,
+  in percentage points from the 50% optimum, were:
+
+  | Training reward | Seed 11 | Seed 22 | Seed 33 | Mean across seeds |
+  | --------------- | ------: | ------: | ------: | ----------------: |
+  | Single shock    |   33.44 |   15.01 |   37.46 |             28.63 |
+  | Independent     |   31.96 |   22.30 |   39.42 |             31.23 |
+  | Antithetic      |    6.54 |   12.46 |   10.66 |              9.89 |
+
+- **Interpretation:** Opposite shocks reduced allocation error for every matched seed.
+  All nine policies exceeded the 5 pp tolerance on the final test. Annual log growth
+  for the antithetic policies ranged from 2.180% to 2.224%, compared with 2.175% for
+  Merton on the same paths. Each paired 95% interval for the growth difference included
+  zero. The matched-path results and intervals are in `results.md` and `comparison.csv`
+  under the run directory. The learning curves are in `allocation_error.png`.
