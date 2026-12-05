@@ -283,3 +283,27 @@ growth gaps are measured in basis points of log growth over the episode.
 - **Artifacts:** Each `run_<seed>/seed_<seed>/` under the run directory contains `updates.csv`
   (500 paired updates), `update_periods.csv` (all three prespecified windows),
   `paired_updates.pdf`, the evaluation checkpoints and the final model.
+
+### 2026-12-05_two_shock_training
+
+- **Commit:** `d6feb575d46389bc6cc2d87ecc11ac941f43b260`, clean working tree at launch.
+- **Goal:** Test whether pairing opposite market innovations during one-day training improves
+  recovery of the 50% allocation across seeds compared with averaging two independent shocks.
+- **Design:** For each action, average the two realized log rewards before the PPO update.
+  Both arms share the primary market stream for each seed. The independent arm has a separate
+  seeded stream for the second shock. Train on CPU for 500,000 decisions per seed and arm,
+  using 1,000-step rollouts and the same PPO settings. All checkpoint and test evaluations
+  use the original single-shock environment. Check the 5 pp action-error tolerance at
+  490,000 and 500,000 steps and on the final held-out test for each seed.
+- **Launch:** One background worker runs both conditions for seed 11, then 22, then 33.
+  Each run writes its own checkpoints and final model. The worker records job status,
+  final allocation, final error and the three-checkpoint criterion in
+  `runs/2026-12-05_two_shock_training/status.json`. To reproduce in a fresh output directory:
+
+  ```powershell
+  foreach ($seed in 11, 22, 33) {
+      foreach ($mode in "antithetic", "independent") {
+          uv run --locked python -m tp_final_rl.train --seeds $seed --horizon 1 --reward-mode $mode --steps 500000 --rollout-steps 1000 --output-dir "runs/2026-12-05_two_shock_training/${mode}_${seed}"
+      }
+  }
+  ```
