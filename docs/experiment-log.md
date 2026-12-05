@@ -431,3 +431,19 @@ growth gaps are measured in basis points of log growth over the episode.
       uv run --locked python -m tp_final_rl.train --mu 0.10 --sigma 0.40 --horizon 365 --hide-actor-time --reward-mode antithetic --seeds $seed --steps 500000 --output-dir "runs/2026-12-05_annual_stronger_signal/run_$seed"
   }
   ```
+
+- **Result:** All three runs completed 500,000 decisions. The held-out mean absolute daily
+  allocation error fell from 7.48 to 4.01 pp across seeds. The new calibration again met
+  the three-checkpoint criterion in two of three seeds.
+
+  | Seed | Original error (pp) | New error (pp) | New mean risky target | New criterion met |
+  | ---: | ------------------: | -------------: | --------------------: | :---------------: |
+  |   11 |               17.73 |           3.92 |                46.08% |        Yes        |
+  |   22 |                0.21 |           0.68 |                50.59% |        Yes        |
+  |   33 |                4.49 |           7.42 |                42.58% |        No         |
+
+- **Interpretation:** The higher-drift, higher-volatility calibration improved the mean
+  allocation error by bringing seed 11 within tolerance. Seed 33 moved outside tolerance.
+  Seed sensitivity persisted at the matched training budget. All three paired 95% intervals
+  for annual log growth versus Merton included zero in the new market.
+  Per-seed metrics and checkpoint comparisons are in `results.md` and `comparison.csv`.
