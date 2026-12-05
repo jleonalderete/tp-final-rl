@@ -370,3 +370,42 @@ growth gaps are measured in basis points of log growth over the episode.
   Merton on the same paths. Each paired 95% interval for the growth difference included
   zero. The matched-path results and intervals are in `results.md` and `comparison.csv`
   under the run directory. The learning curves are in `allocation_error.png`.
+
+### 2026-12-05_annual_actor_time
+
+- **Commit:** `8c024e1a6e0739dac26470f69cc9720f6180c7b7`, clean working tree at launch.
+- **Question:** Does hiding remaining time from the actor help PPO recover the 50% allocation
+  in annual cost-free episodes? At a fixed risky fraction of 40%, the preceding annual
+  antithetic policies changed their allocations as the time-to-go input varied.
+- **Design:** Mask the time coordinate before the actor's first layer and keep both inputs for
+  the critic. The mask preserves the control's layer sizes, initial parameters and initial
+  25% target. Train from scratch with opposite daily market shocks, using seeds 11, 22 and 33. Match each seed to its saved time-visible antithetic control in the preceding entry.
+  Use 365-day episodes, 500,000 decisions per seed, 1,000-step rollouts and the same market
+  and evaluation seeds. Each run writes its model and checkpoint metrics under
+  `run_<seed>/seed_<seed>/`.
+- **Criterion:** At most 5 pp mean absolute daily allocation error at steps 490,000 and
+  500,000 on 128 shared years, and on the final 1,024 separate single-shock years. Compare
+  all three seeds, using realized annual log growth against Merton on the same paths.
+- **Reproduce** from the training revision using fresh output directories:
+
+  ```powershell
+  foreach ($seed in 11, 22, 33) {
+      uv run --locked python -m tp_final_rl.train --hide-actor-time --reward-mode antithetic --horizon 365 --steps 500000 --seeds $seed --rollout-steps 1000 --eval-every 10000 --eval-episodes 128 --test-episodes 1024 --output-dir "runs/2026-12-05_annual_actor_time/run_$seed"
+  }
+  ```
+
+- **Results:** All three runs completed. Final daily allocation errors and mean targets
+  on the same 1,024 held-out years were:
+
+  | Seed | MAE with time (pp) | MAE without time (pp) | Mean target without time |
+  | ---: | -----------------: | --------------------: | -----------------------: |
+  |   11 |               6.54 |                 17.73 |                   32.27% |
+  |   22 |              12.46 |                  0.21 |                   50.21% |
+  |   33 |              10.66 |                  4.49 |                   54.44% |
+
+- **Interpretation:** Hiding time reduced mean final daily MAE from 9.89 to 7.48 pp.
+  Seeds 22 and 33 met all three checks; seed 11 underallocated more than its control.
+  At a fixed risky fraction of 40%, all three masked actors gave the same target across
+  the five tested times. Removing calendar dependence helped two seeds, while the allocation
+  level still depended on the training seed. See `results.md` and `comparison.csv` in the
+  run directory for paired annual log-growth intervals and checkpoint errors.
