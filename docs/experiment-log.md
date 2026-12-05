@@ -307,3 +307,24 @@ growth gaps are measured in basis points of log growth over the episode.
       }
   }
   ```
+
+- **Result:** All six runs finished by 17:33 Argentina time. The table gives the deterministic
+  risky allocation on the final 1,024 single-shock test episodes. The historical single-shock
+  arm used the same seeds, decision budget and 1,000-step rollouts.
+
+  | Seed | One shock (historical) | Two independent shocks | Two opposite shocks |
+  | ---: | ---------------------: | ---------------------: | ------------------: |
+  |   11 |                  0.00% |                 13.74% |              45.20% |
+  |   22 |                 32.25% |                 19.26% |              51.92% |
+  |   33 |                 61.67% |                 40.71% |              50.87% |
+
+- **Stability:** All three opposite-shock policies met the prespecified 5 pp tolerance at both
+  late checkpoints and on the held-out test. Zero independent-shock policies met it. Across the
+  last ten evaluation checkpoints (410,000 through 500,000), the respective counts within
+  tolerance were 30/30 and 0/30. These checkpoints are repeated observations of three policies.
+- **Interpretation:** Mean final absolute error fell from 25.43 pp with two independent shocks
+  to 2.53 pp with opposite shocks (historical single shock: 26.48 pp). Pairing opposite
+  innovations cancels much of the common directional market movement in a decision's reward
+  while preserving its expectation. Both paired arms used the same number of simulated outcomes.
+  This result establishes recovery within tolerance for the three tested seeds on the one-day
+  cost-free probe. Annual episodes and transaction costs require separate evaluation.
