@@ -97,6 +97,20 @@ collects per update, which defaults to 1,000. Both `--steps` and `--eval-every` 
 of the rollout length. See the [experiment log](docs/experiment-log.md#ppo-checkpoint-logs) for
 the metric definitions.
 
+### Compare one-day PPO updates
+
+```bash
+uv run --locked python -m tp_final_rl.train --diagnose-updates --horizon 1 --steps 500000 --seeds 11 22 33 --output-dir runs/YYYY-MM-DD_paired_updates
+```
+
+Each rollout produces two updates from the same policy, optimizer and sampled actions, in the
+same minibatch order. One uses the realized daily rewards and continues training. The other uses
+the expected log return of each executed allocation and is discarded after the comparison.
+Each seed directory contains the raw Gaussian mean and standard deviation, observed clipping
+rates and both update deltas in `updates.csv`. The period counts and mean reductions in absolute
+allocation error are in `update_periods.csv`. Positive error reduction means movement toward
+50%. Open `paired_updates.pdf` to compare the allocation, clipping and paired update effects.
+
 ## Conventions
 
 Language, workflow, commit format (Conventional Commits), code style, experiment logging, and

@@ -16,6 +16,7 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback
 from torch.utils.tensorboard import SummaryWriter
 
+from tp_final_rl.diagnostics import PairedUpdates
 from tp_final_rl.env import FloatArray, PortfolioConfig, PortfolioEnv
 from tp_final_rl.evaluate import _daily_reference, _merton_fraction, _summarize
 
@@ -206,6 +207,11 @@ def main() -> None:
         "--rollout-steps", type=int, default=_ROLLOUT_STEPS, help="steps collected before an update"
     )
     parser.add_argument("--horizon", type=int, default=365, help="steps per episode")
+    parser.add_argument(
+        "--diagnose-updates",
+        action="store_true",
+        help="compare realized and expected reward updates on each one-day rollout",
+    )
     parser.add_argument("--eval-every", type=int, default=10_000, help="steps between evaluations")
     parser.add_argument("--eval-episodes", type=int, default=128, help="paths for each checkpoint")
     parser.add_argument(
@@ -228,6 +234,8 @@ def main() -> None:
         parser.error("eval-episodes and test-episodes must be at least 2")
     if args.horizon < 1:
         parser.error("horizon must be at least 1")
+    if args.diagnose_updates and args.horizon != 1:
+        parser.error("--diagnose-updates requires --horizon 1")
     if len(seeds) != len(set(seeds)) or any(not 0 <= seed < 2**32 for seed in seeds):
         parser.error("seeds must be distinct unsigned 32-bit integers")
     if directory.exists():
@@ -247,6 +255,8 @@ def main() -> None:
         "test_episodes": args.test_episodes,
         "test_seed": _TEST_SEED,
     }
+    if args.diagnose_updates:
+        metadata["diagnose_updates"] = True
     (directory / "config.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     torch.set_num_threads(1)
 
@@ -266,7 +276,10 @@ def main() -> None:
                     args.eval_episodes,
                     args.test_episodes,
                 )
-                model.learn(total_timesteps=steps, callback=checkpoint_eval)
+                callbacks: list[BaseCallback] = [checkpoint_eval]
+                if args.diagnose_updates:
+                    callbacks.append(PairedUpdates(config, seed_directory))
+                model.learn(total_timesteps=steps, callback=callbacks)
             model.save(seed_directory / "model.zip")
         finally:
             env.close()
