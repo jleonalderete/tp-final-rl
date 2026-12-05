@@ -7,10 +7,11 @@ import math
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any, Literal
 
 import numpy as np
 import torch
-from gymnasium import Env
+from gymnasium import Env, Wrapper
 from gymnasium.wrappers import RescaleAction
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback
@@ -25,9 +26,49 @@ _EVALUATION_SEED = 20_261_202
 _TEST_SEED = 20_261_203
 
 
-def _training_env(config: PortfolioConfig) -> Env[FloatArray, FloatArray]:
+type RewardMode = Literal["single", "antithetic", "independent"]
+
+
+class _TwoShockReward(Wrapper[FloatArray, FloatArray, FloatArray, FloatArray]):
+    """Average two terminal log returns for a single allocation during training."""
+
+    def __init__(self, env: PortfolioEnv, mode: RewardMode) -> None:
+        if env.config.horizon != 1 or mode not in ("antithetic", "independent"):
+            raise ValueError("Two-shock rewards require a paired mode and horizon 1")
+        super().__init__(env)
+        self.mode = mode
+        self.log_drift = (env.config.mu - env.config.sigma**2 / 2) * env.config.dt
+        self.log_vol = env.config.sigma * math.sqrt(env.config.dt)
+        self.second_rng = np.random.default_rng()
+
+    def reset(
+        self, *, seed: int | None = None, options: dict[str, Any] | None = None
+    ) -> tuple[FloatArray, dict[str, Any]]:
+        """Seed the independent second stream alongside the primary market."""
+        if seed is not None:
+            self.second_rng = np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(1,)))
+        return super().reset(seed=seed, options=options)
+
+    def step(self, action: FloatArray) -> tuple[FloatArray, float, bool, bool, dict[str, Any]]:
+        """Keep the observed path and average the two log rewards for PPO."""
+        obs, reward, terminated, truncated, info = self.env.step(action)
+        if self.mode == "antithetic":
+            second_log = 2 * self.log_drift - math.log(info["risky_growth"])
+        else:
+            second_log = self.log_drift + self.log_vol * self.second_rng.standard_normal()
+        target = info["target_fraction"]
+        second_reward = math.log(target * math.exp(second_log) + (1 - target) * info["safe_growth"])
+        return obs, (float(reward) + second_reward) / 2, terminated, truncated, info
+
+
+def _training_env(
+    config: PortfolioConfig, reward_mode: RewardMode = "single"
+) -> Env[FloatArray, FloatArray]:
+    env = PortfolioEnv(config)
     return RescaleAction(
-        PortfolioEnv(config), min_action=np.float64(-1.0), max_action=np.float64(1.0)
+        env if reward_mode == "single" else _TwoShockReward(env, reward_mode),
+        min_action=np.float64(-1.0),
+        max_action=np.float64(1.0),
     )
 
 
@@ -208,6 +249,12 @@ def main() -> None:
     )
     parser.add_argument("--horizon", type=int, default=365, help="steps per episode")
     parser.add_argument(
+        "--reward-mode",
+        choices=("single", "antithetic", "independent"),
+        default="single",
+        help="market shocks used per training decision; evaluation always uses one shock",
+    )
+    parser.add_argument(
         "--diagnose-updates",
         action="store_true",
         help="compare realized and expected reward updates on each one-day rollout",
@@ -236,6 +283,8 @@ def main() -> None:
         parser.error("horizon must be at least 1")
     if args.diagnose_updates and args.horizon != 1:
         parser.error("--diagnose-updates requires --horizon 1")
+    if args.reward_mode != "single" and args.horizon != 1:
+        parser.error("two-shock training requires --horizon 1")
     if len(seeds) != len(set(seeds)) or any(not 0 <= seed < 2**32 for seed in seeds):
         parser.error("seeds must be distinct unsigned 32-bit integers")
     if directory.exists():
@@ -257,13 +306,16 @@ def main() -> None:
     }
     if args.diagnose_updates:
         metadata["diagnose_updates"] = True
+    if args.reward_mode != "single":
+        metadata["training_reward_mode"] = args.reward_mode
+        metadata["evaluation_reward_mode"] = "single"
     (directory / "config.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     torch.set_num_threads(1)
 
     for seed in seeds:
         seed_directory = directory / f"seed_{seed}"
         seed_directory.mkdir()
-        env = _training_env(config)
+        env = _training_env(config, args.reward_mode)
         try:
             tensorboard_dir = seed_directory / "tensorboard"
             model = _build_ppo(env, seed, tensorboard_dir, rollout_steps=rollout_steps)

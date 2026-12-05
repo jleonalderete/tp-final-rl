@@ -2,6 +2,7 @@
 
 import csv
 import json
+import math
 import subprocess
 import sys
 from pathlib import Path
@@ -12,7 +13,37 @@ from stable_baselines3 import PPO
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 
 from tp_final_rl.env import FloatArray, PortfolioConfig
-from tp_final_rl.train import _build_ppo, _evaluate_policy, _training_env, main
+from tp_final_rl.train import RewardMode, _build_ppo, _evaluate_policy, _training_env, main
+
+
+@pytest.mark.parametrize("mode", ["antithetic", "independent"])
+def test_two_shock_training_rewards_share_the_first_market_path(mode: RewardMode) -> None:
+    config = PortfolioConfig(mu=0.09, horizon=1)
+    env = _training_env(config, mode)
+    single = _training_env(config)
+    for seed in (11, 22, 11):
+        primary = np.random.default_rng(seed)
+        secondary = np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(1,)))
+        for reset_seed in (seed, None):
+            env.reset(seed=reset_seed)
+            single.reset(seed=reset_seed)
+            action = np.array([-0.5])  # 25% executed
+            obs, reward, done, truncated, info = env.step(action)
+            reference_obs, first, _, _, reference_info = single.step(action)
+            np.testing.assert_array_equal(obs, reference_obs)
+            assert info == reference_info
+            assert done
+            assert not truncated
+            shock = primary.standard_normal()
+            second = -shock if mode == "antithetic" else secondary.standard_normal()
+            risky = math.exp(
+                (config.mu - config.sigma**2 / 2) * config.dt
+                + config.sigma * math.sqrt(config.dt) * second
+            )
+            other = math.log(0.25 * risky + 0.75 * math.exp(config.r * config.dt))
+            assert reward == pytest.approx((float(first) + other) / 2, abs=1e-14)
+    env.close()
+    single.close()
 
 
 def test_training_action_range_maps_to_portfolio_fractions() -> None:
