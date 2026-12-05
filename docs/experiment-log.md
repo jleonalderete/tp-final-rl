@@ -409,3 +409,25 @@ growth gaps are measured in basis points of log growth over the episode.
   the five tested times. Removing calendar dependence helped two seeds, while the allocation
   level still depended on the training seed. See `results.md` and `comparison.csv` in the
   run directory for paired annual log-growth intervals and checkpoint errors.
+
+### 2026-12-05_annual_stronger_signal
+
+- **Commit:** `0813625a33d372a53dcb3b7da1d4736cd169cfc7`.
+- **Question:** Can PPO recover the 50% allocation across seeds when the market provides a
+  stronger reward signal? Increase annual risky drift from 4% to 10% and volatility from
+  20% to 40%, with the risk-free rate at 2%. The continuous and numerical daily optima
+  remain at 50%. The expected annual log-growth advantage of 50% over 25% increases
+  from 12.50 to 49.99 bp.
+- **Design:** Match the preceding annual time-hidden actor runs by seed and training budget.
+  Train on opposite daily shocks and evaluate on 1,024 held-out years with ordinary single
+  shocks at the new calibration. The final test uses the same standardized innovations in
+  both markets. Check daily allocation MAE against the 5 pp tolerance at 490,000 and
+  500,000 steps and on the final test. The batch writes status and comparison artifacts
+  under `runs/2026-12-05_annual_stronger_signal/`.
+- **Reproduce** with a fresh output directory:
+
+  ```powershell
+  foreach ($seed in 11, 22, 33) {
+      uv run --locked python -m tp_final_rl.train --mu 0.10 --sigma 0.40 --horizon 365 --hide-actor-time --reward-mode antithetic --seeds $seed --steps 500000 --output-dir "runs/2026-12-05_annual_stronger_signal/run_$seed"
+  }
+  ```
