@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import torch
 from stable_baselines3 import PPO
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 
@@ -72,6 +73,40 @@ def test_initial_ppo_targets_a_quarter_across_observations() -> None:
     observations = np.array([[0.0, 1.0], [0.35, 0.82], [0.9, 0.1]])
     actions, _ = model.predict(observations, deterministic=True)
     np.testing.assert_array_equal(actions, np.full((3, 1), -0.5))
+    env.close()
+
+
+def test_fraction_only_actor_masks_training_and_inference_but_preserves_critic(
+    tmp_path: Path,
+) -> None:
+    env = _training_env(PortfolioConfig())
+    plain = _build_ppo(env, seed=11)
+    masked = _build_ppo(env, seed=11, hide_actor_time=True)
+    for p, q in zip(plain.policy.parameters(), masked.policy.parameters(), strict=True):
+        assert torch.equal(p, q)
+    obs = torch.tensor([[0.4, 0.0], [0.4, 0.5], [0.4, 1.0], [0.7, 0.0]])
+    # A fresh zero head is constant even when the actor can see the time.
+    for model in (plain, masked):
+        head = model.policy.action_net
+        assert isinstance(head, torch.nn.Linear)
+        with torch.no_grad():
+            head.weight.fill_(0.08)
+    values = plain.policy.predict_values(obs)
+    assert not torch.equal(values[0], values[2])
+    base_actions = plain.policy.get_distribution(obs).mode()
+    assert not torch.equal(base_actions[0], base_actions[2])
+    path = tmp_path / "policy.zip"
+    masked.save(path)
+    for model in (masked, PPO.load(path, device="cpu")):
+        actions, _ = model.predict(obs.numpy(), deterministic=True)
+        np.testing.assert_allclose(actions[:3], actions[:1].repeat(3, axis=0), atol=1e-7)
+        assert abs(actions[0, 0] - actions[3, 0]) > 1e-5
+        acts, critic, _ = model.policy(obs, deterministic=True)
+        torch.testing.assert_close(acts, torch.as_tensor(actions, dtype=acts.dtype))
+        torch.testing.assert_close(critic, values)
+        critic, likelihood, _ = model.policy.evaluate_actions(obs, torch.zeros_like(acts))
+        torch.testing.assert_close(critic, values)
+        torch.testing.assert_close(likelihood[:3], likelihood[0].expand(3))
     env.close()
 
 

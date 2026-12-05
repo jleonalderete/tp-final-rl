@@ -20,6 +20,7 @@ from torch.utils.tensorboard import SummaryWriter
 from tp_final_rl.diagnostics import PairedUpdates
 from tp_final_rl.env import FloatArray, PortfolioConfig, PortfolioEnv
 from tp_final_rl.evaluate import _daily_reference, _merton_fraction, _summarize
+from tp_final_rl.policies import FractionOnlyActorPolicy
 
 _ROLLOUT_STEPS = 1_000
 _EVALUATION_SEED = 20_261_202
@@ -78,9 +79,10 @@ def _build_ppo(
     tensorboard_log: Path | None = None,
     *,
     rollout_steps: int = _ROLLOUT_STEPS,
+    hide_actor_time: bool = False,
 ) -> PPO:
     model = PPO(
-        "MlpPolicy",
+        FractionOnlyActorPolicy if hide_actor_time else "MlpPolicy",
         env,
         device="cpu",
         seed=seed,
@@ -249,6 +251,11 @@ def main() -> None:
     )
     parser.add_argument("--horizon", type=int, default=365, help="steps per episode")
     parser.add_argument(
+        "--hide-actor-time",
+        action="store_true",
+        help="hide remaining time from the actor while keeping it available to the critic",
+    )
+    parser.add_argument(
         "--reward-mode",
         choices=("single", "antithetic", "independent"),
         default="single",
@@ -304,6 +311,9 @@ def main() -> None:
     }
     if args.diagnose_updates:
         metadata["diagnose_updates"] = True
+    if args.hide_actor_time:
+        metadata["actor_inputs"] = ["risky_fraction"]
+        metadata["critic_inputs"] = ["risky_fraction", "remaining_time"]
     if args.reward_mode != "single":
         metadata["training_reward_mode"] = args.reward_mode
         metadata["evaluation_reward_mode"] = "single"
@@ -316,7 +326,13 @@ def main() -> None:
         env = _training_env(config, args.reward_mode)
         try:
             tensorboard_dir = seed_directory / "tensorboard"
-            model = _build_ppo(env, seed, tensorboard_dir, rollout_steps=rollout_steps)
+            model = _build_ppo(
+                env,
+                seed,
+                tensorboard_dir,
+                rollout_steps=rollout_steps,
+                hide_actor_time=args.hide_actor_time,
+            )
             with SummaryWriter(log_dir=str(tensorboard_dir / "evaluation")) as writer:
                 checkpoint_eval = _CheckpointEvaluation(
                     config,
