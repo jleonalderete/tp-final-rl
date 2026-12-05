@@ -1,4 +1,4 @@
-"""Train a PPO policy for the cost-free portfolio environment."""
+"""Train PPO or SAC for the cost-free portfolio environment."""
 
 import argparse
 import csv
@@ -12,19 +12,21 @@ from typing import Any, Literal
 import numpy as np
 import torch
 from gymnasium import Env, Wrapper
-from gymnasium.wrappers import RescaleAction
-from stable_baselines3 import PPO
+from gymnasium.wrappers import RescaleAction, TransformReward
+from stable_baselines3 import PPO, SAC
 from stable_baselines3.common.callbacks import BaseCallback
 from torch.utils.tensorboard import SummaryWriter
 
 from tp_final_rl.diagnostics import PairedUpdates
 from tp_final_rl.env import FloatArray, PortfolioConfig, PortfolioEnv
 from tp_final_rl.evaluate import _daily_reference, _merton_fraction, _summarize
-from tp_final_rl.policies import FractionOnlyActorPolicy
+from tp_final_rl.policies import FractionOnlyActorPolicy, FractionOnlySACPolicy
 
 _ROLLOUT_STEPS = 1_000
 _EVALUATION_SEED = 20_261_202
 _TEST_SEED = 20_261_203
+_SAC_REWARD_SCALE = 1_000
+_SAC_ENTROPY_COEFFICIENT = 0.001
 
 
 type RewardMode = Literal["single", "antithetic", "independent"]
@@ -109,6 +111,37 @@ def _build_ppo(
         # Start at a 25% allocation so reaching Merton's 50% requires learning.
         actor_head.weight.zero_()
         actor_head.bias.fill_(-0.5)
+    return model
+
+
+def _build_sac(
+    env: Env[FloatArray, FloatArray],
+    seed: int,
+    tensorboard_log: Path,
+    *,
+    hide_actor_time: bool,
+) -> SAC:
+    model = SAC(
+        FractionOnlySACPolicy if hide_actor_time else "MlpPolicy",
+        TransformReward(env, lambda reward: float(reward) * _SAC_REWARD_SCALE),
+        device="cpu",
+        seed=seed,
+        gamma=1.0,
+        ent_coef=_SAC_ENTROPY_COEFFICIENT,
+        learning_starts=1_000,
+        batch_size=100,
+        policy_kwargs={"net_arch": [32, 32]},
+        tensorboard_log=str(tensorboard_log),
+    )
+    mean = model.actor.mu
+    log_std = model.actor.log_std
+    assert isinstance(mean, torch.nn.Linear)
+    assert isinstance(log_std, torch.nn.Linear)
+    with torch.no_grad():
+        mean.weight.zero_()
+        mean.bias.fill_(math.atanh(-0.5))
+        log_std.weight.zero_()
+        log_std.bias.fill_(math.log(0.35))
     return model
 
 
@@ -213,6 +246,12 @@ class _CheckpointEvaluation(BaseCallback):
 
     def _record(self, split: str, episodes: int, seed: int) -> None:
         metrics = _evaluate_policy(self._predict, self.config, episodes, seed)
+        if isinstance(self.model, SAC):
+            observation = np.array([[self.config.initial_risky_fraction, 1.0]])
+            tensor, _ = self.model.policy.obs_to_tensor(observation)
+            with torch.no_grad():
+                _, log_std, _ = self.model.actor.get_action_dist_params(tensor)
+            metrics["reset_pre_tanh_action_std"] = float(log_std.exp().item())
         row = {
             "split": split,
             "steps": self.num_timesteps,
@@ -244,6 +283,7 @@ class _CheckpointEvaluation(BaseCallback):
 def main() -> None:
     """Train a fresh model for each seed and save it with its run settings."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--algorithm", choices=("ppo", "sac"), default="ppo")
     parser.add_argument("--seeds", type=int, nargs="+", default=[11, 22, 33])
     parser.add_argument("--steps", type=int, default=100_000, help="training steps per seed")
     parser.add_argument(
@@ -283,18 +323,22 @@ def main() -> None:
     rollout_steps: int = args.rollout_steps
     directory: Path = args.output_dir
 
-    if rollout_steps < 2:
+    if args.algorithm == "ppo" and rollout_steps < 2:
         parser.error("rollout-steps must be at least 2")
-    if steps <= 0 or steps % rollout_steps != 0:
+    if args.algorithm == "ppo" and (steps <= 0 or steps % rollout_steps != 0):
         parser.error("steps must be a positive multiple of rollout-steps")
-    if args.eval_every <= 0 or args.eval_every % rollout_steps != 0:
+    if args.algorithm == "ppo" and (args.eval_every <= 0 or args.eval_every % rollout_steps != 0):
         parser.error("eval-every must be a positive multiple of rollout-steps")
+    if steps <= 0 or args.eval_every <= 0:
+        parser.error("steps and eval-every must be positive")
     if args.eval_episodes < 2 or args.test_episodes < 2:
         parser.error("eval-episodes and test-episodes must be at least 2")
     if args.horizon < 1:
         parser.error("horizon must be at least 1")
     if args.diagnose_updates and args.horizon != 1:
         parser.error("--diagnose-updates requires --horizon 1")
+    if args.diagnose_updates and args.algorithm != "ppo":
+        parser.error("--diagnose-updates requires PPO")
     if len(seeds) != len(set(seeds)) or any(not 0 <= seed < 2**32 for seed in seeds):
         parser.error("seeds must be distinct unsigned 32-bit integers")
     if directory.exists():
@@ -308,11 +352,10 @@ def main() -> None:
         parser.error(str(error))
     directory.mkdir(parents=True)
     metadata = {
-        "algorithm": "PPO",
+        "algorithm": args.algorithm.upper(),
         "environment": asdict(config),
         "seeds": seeds,
         "steps": steps,
-        "rollout_steps": rollout_steps,
         "eval_every": args.eval_every,
         "eval_episodes": args.eval_episodes,
         "eval_seed": _EVALUATION_SEED,
@@ -321,6 +364,11 @@ def main() -> None:
     }
     if args.diagnose_updates:
         metadata["diagnose_updates"] = True
+    if args.algorithm == "sac":
+        metadata["reward_scale"] = _SAC_REWARD_SCALE
+        metadata["entropy_coefficient"] = _SAC_ENTROPY_COEFFICIENT
+    else:
+        metadata["rollout_steps"] = rollout_steps
     if args.hide_actor_time:
         metadata["actor_inputs"] = ["risky_fraction"]
         metadata["critic_inputs"] = ["risky_fraction", "remaining_time"]
@@ -336,12 +384,16 @@ def main() -> None:
         env = _training_env(config, args.reward_mode)
         try:
             tensorboard_dir = seed_directory / "tensorboard"
-            model = _build_ppo(
-                env,
-                seed,
-                tensorboard_dir,
-                rollout_steps=rollout_steps,
-                hide_actor_time=args.hide_actor_time,
+            model = (
+                _build_sac(env, seed, tensorboard_dir, hide_actor_time=args.hide_actor_time)
+                if args.algorithm == "sac"
+                else _build_ppo(
+                    env,
+                    seed,
+                    tensorboard_dir,
+                    rollout_steps=rollout_steps,
+                    hide_actor_time=args.hide_actor_time,
+                )
             )
             with SummaryWriter(log_dir=str(tensorboard_dir / "evaluation")) as writer:
                 checkpoint_eval = _CheckpointEvaluation(
