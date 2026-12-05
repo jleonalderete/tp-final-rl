@@ -30,11 +30,11 @@ type RewardMode = Literal["single", "antithetic", "independent"]
 
 
 class _TwoShockReward(Wrapper[FloatArray, FloatArray, FloatArray, FloatArray]):
-    """Average two terminal log returns for a single allocation during training."""
+    """Average two daily log returns while the first shock drives the portfolio."""
 
     def __init__(self, env: PortfolioEnv, mode: RewardMode) -> None:
-        if env.config.horizon != 1 or mode not in ("antithetic", "independent"):
-            raise ValueError("Two-shock rewards require a paired mode and horizon 1")
+        if mode not in ("antithetic", "independent"):
+            raise ValueError("Two-shock rewards require a paired mode")
         super().__init__(env)
         self.mode = mode
         self.log_drift = (env.config.mu - env.config.sigma**2 / 2) * env.config.dt
@@ -283,8 +283,6 @@ def main() -> None:
         parser.error("horizon must be at least 1")
     if args.diagnose_updates and args.horizon != 1:
         parser.error("--diagnose-updates requires --horizon 1")
-    if args.reward_mode != "single" and args.horizon != 1:
-        parser.error("two-shock training requires --horizon 1")
     if len(seeds) != len(set(seeds)) or any(not 0 <= seed < 2**32 for seed in seeds):
         parser.error("seeds must be distinct unsigned 32-bit integers")
     if directory.exists():

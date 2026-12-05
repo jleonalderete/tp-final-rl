@@ -17,31 +17,39 @@ from tp_final_rl.train import RewardMode, _build_ppo, _evaluate_policy, _trainin
 
 
 @pytest.mark.parametrize("mode", ["antithetic", "independent"])
-def test_two_shock_training_rewards_share_the_first_market_path(mode: RewardMode) -> None:
-    config = PortfolioConfig(mu=0.09, horizon=1)
+@pytest.mark.parametrize("horizon", [1, 365])
+def test_two_shock_training_rewards_share_the_first_market_path(
+    mode: RewardMode, horizon: int
+) -> None:
+    config = PortfolioConfig(mu=0.09, horizon=horizon)
     env = _training_env(config, mode)
     single = _training_env(config)
     for seed in (11, 22, 11):
         primary = np.random.default_rng(seed)
         secondary = np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(1,)))
         for reset_seed in (seed, None):
-            env.reset(seed=reset_seed)
+            _, info = env.reset(seed=reset_seed)
             single.reset(seed=reset_seed)
-            action = np.array([-0.5])  # 25% executed
-            obs, reward, done, truncated, info = env.step(action)
-            reference_obs, first, _, _, reference_info = single.step(action)
-            np.testing.assert_array_equal(obs, reference_obs)
-            assert info == reference_info
-            assert done
-            assert not truncated
-            shock = primary.standard_normal()
-            second = -shock if mode == "antithetic" else secondary.standard_normal()
-            risky = math.exp(
-                (config.mu - config.sigma**2 / 2) * config.dt
-                + config.sigma * math.sqrt(config.dt) * second
-            )
-            other = math.log(0.25 * risky + 0.75 * math.exp(config.r * config.dt))
-            assert reward == pytest.approx((float(first) + other) / 2, abs=1e-14)
+            realized = []
+            for day in range(horizon):
+                action = np.array([((day + 3) % 9 - 4) / 4])
+                obs, reward, done, truncated, info = env.step(action)
+                reference_obs, first, _, _, reference_info = single.step(action)
+                np.testing.assert_array_equal(obs, reference_obs)
+                assert info == reference_info
+                assert done == (day == horizon - 1)
+                assert not truncated
+                shock = primary.standard_normal()
+                second = -shock if mode == "antithetic" else secondary.standard_normal()
+                risky = math.exp(
+                    (config.mu - config.sigma**2 / 2) * config.dt
+                    + config.sigma * math.sqrt(config.dt) * second
+                )
+                target = info["target_fraction"]
+                other = math.log(target * risky + (1 - target) * math.exp(config.r * config.dt))
+                assert reward == pytest.approx((float(first) + other) / 2, abs=1e-14)
+                realized.append(float(first))
+            assert math.exp(math.fsum(realized)) == pytest.approx(info["wealth"])
     env.close()
     single.close()
 
