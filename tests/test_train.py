@@ -155,6 +155,10 @@ def test_training_cli_saves_a_loadable_model(tmp_path: Path) -> None:
             "11",
             "--steps",
             "2000",
+            "--mu",
+            "0.10",
+            "--sigma",
+            "0.40",
             "--rollout-steps",
             "500",
             "--eval-every",
@@ -173,6 +177,8 @@ def test_training_cli_saves_a_loadable_model(tmp_path: Path) -> None:
     assert settings["steps"] == 2000
     assert settings["rollout_steps"] == 500
     assert settings["environment"]["horizon"] == 365
+    assert settings["environment"]["mu"] == 0.10
+    assert settings["environment"]["sigma"] == 0.40
     seed_directory = directory / "seed_11"
     with (seed_directory / "metrics.csv").open(encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream))

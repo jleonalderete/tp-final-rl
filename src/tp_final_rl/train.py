@@ -250,6 +250,11 @@ def main() -> None:
         "--rollout-steps", type=int, default=_ROLLOUT_STEPS, help="steps collected before an update"
     )
     parser.add_argument("--horizon", type=int, default=365, help="steps per episode")
+    market_defaults = PortfolioConfig()
+    parser.add_argument("--mu", type=float, default=market_defaults.mu, help="annual risky drift")
+    parser.add_argument(
+        "--sigma", type=float, default=market_defaults.sigma, help="annualized risky volatility"
+    )
     parser.add_argument(
         "--hide-actor-time",
         action="store_true",
@@ -295,7 +300,12 @@ def main() -> None:
     if directory.exists():
         parser.error(f"output directory already exists: {directory}")
 
-    config = PortfolioConfig(horizon=args.horizon)
+    if args.sigma == 0:
+        parser.error("--sigma must be positive for the Merton benchmark")
+    try:
+        config = PortfolioConfig(horizon=args.horizon, mu=args.mu, sigma=args.sigma)
+    except ValueError as error:
+        parser.error(str(error))
     directory.mkdir(parents=True)
     metadata = {
         "algorithm": "PPO",
