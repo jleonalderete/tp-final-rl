@@ -234,3 +234,52 @@ growth gaps are measured in basis points of log growth over the episode.
   seeds at this longer budget. The criterion for recovery was met in one of the three seeds
   in that condition. The longer budget and larger rollout improved this one-day probe, and
   recovery across seeds remains unresolved.
+
+### 2026-12-05_paired_updates
+
+- **Commit:** `e03a32a6165daa63ef0c9044e5e68f8b118abede`, clean working tree at launch.
+- **Question:** Does market noise send individual PPO updates away from the 50% optimum?
+  When seed 11 reaches cash, does clipping hide an improvement in its raw policy mean?
+- **Design:** Three one-day CPU runs, 500,000 steps each, 1,000 decisions per rollout,
+  seeds 11, 22 and 33. From the same pre-update policy and Adam state, compare ten PPO
+  epochs on the same raw actions in the same minibatch order. The training update uses
+  realized log rewards. The copy uses the conditional expected log reward of each executed
+  action, recomputes advantages and critic targets, and is discarded after that update.
+  Reproduce each seed in a fresh directory:
+
+  ```powershell
+  foreach ($seed in 11, 22, 33) {
+      uv run --locked python -m tp_final_rl.train --diagnose-updates --horizon 1 --steps 500000 --rollout-steps 1000 --seeds $seed --output-dir "runs/2026-12-05_paired_updates/run_$seed"
+  }
+  ```
+
+- **Verification:** All 156 evaluation rows (including held-out tests) matched the historical
+  1,000-step rollout arm exactly. Final actor, critic and Adam tensors matched for all three
+  seeds. Final deterministic risky allocations were 0.00%, 32.25% and 61.67%.
+- **Paired results:** The counts below cover the first 100 updates per seed. Error reduction is
+  the decrease in absolute distance from 50%, in percentage points per update. Positive values
+  mean the allocation moved closer to the optimum.
+
+  | Seed | Observed away, expected closer | Observed closer, expected away | Mean observed reduction | Mean expected reduction |
+  | ---: | -----------------------------: | -----------------------------: | ----------------------: | ----------------------: |
+  |   11 |                             52 |                              0 |                  -0.096 |                   7.184 |
+  |   22 |                             48 |                              0 |                   0.022 |                   5.659 |
+  |   33 |                             39 |                              0 |                   0.181 |                   4.510 |
+
+- **Seed 11 at the lower bound:** The first observed update to reach 0% ended at step
+  194,000, between the historical 10,000-step checkpoints. It started at 0.81% and the
+  paired copy reached 11.65%. From step 230,000 to 500,000, 51.92% of sampled actions were
+  clipped to cash. Of the 119 updates in that window starting at a deterministic target of
+  zero, the observed update returned to a positive allocation 17 times. The expected-reward
+  copy did so all 119 times, reaching targets from 4.22% to 11.56%.
+- **Interpretation:** Market noise materially changed update direction early, with the same
+  actions, optimizer history and minibatches. Frequent clipping coincided with the extended
+  periods at zero. Every late copy starting at zero moved far enough to execute a positive
+  allocation, so the proposed signature of an improving mean hidden below the boundary did
+  not occur in those copies. Both branches use clipping, which limits causal attribution to
+  clipping itself. Each comparison measures the effect of one full PPO update along the
+  observed trajectory. Estimating cumulative learning under expected rewards would require
+  training that policy on its own rollouts.
+- **Artifacts:** Each `run_<seed>/seed_<seed>/` under the run directory contains `updates.csv`
+  (500 paired updates), `update_periods.csv` (all three prespecified windows),
+  `paired_updates.pdf`, the evaluation checkpoints and the final model.
