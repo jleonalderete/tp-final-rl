@@ -76,16 +76,26 @@ class BandSolution:
 
 
 def solve_band(
-    config: PortfolioConfig, grid_size: int = 2001, quadrature_nodes: int = 41
+    config: PortfolioConfig,
+    grid_size: int = 2001,
+    quadrature_nodes: int = 41,
+    *,
+    fixed_band: tuple[FloatArray, FloatArray] | None = None,
 ) -> BandSolution:
     """Solve the no-trade band by backward induction over the episode.
+
+    With ``fixed_band`` the edges are given instead of optimized, and the result holds
+    the exact value of following that band in ``config``'s market.
 
     Args:
         config: Market, horizon, cost, and largest target fraction. ``sigma`` must be
             positive; the initial state and the reward options do not matter here.
         grid_size: Number of evenly spaced target fractions in ``[0, max_risky_fraction]``.
-            Band edges are resolved to one grid step.
+            Band edges are resolved to one grid step. Targets that reach ruin at a
+            quadrature node are dropped from the grid.
         quadrature_nodes: Gauss-Hermite nodes used to integrate over the normal shock.
+        fixed_band: Lower and upper edges for every step, each with shape (horizon,) and
+            inside ``[0, max_risky_fraction]``, to evaluate instead of the optimal band.
 
     Returns:
         Band edges, continuation values, and the grid they are computed on.
@@ -104,10 +114,14 @@ def solve_band(
     )
     safe_growth = np.exp(config.r * config.dt)
     # Rows are targets, columns are quadrature nodes.
+    # Leveraged targets that reach ruin at a quadrature node have unbounded loss; so do
+    # those left too leveraged to pay for the sale back into the band.
+    worst_risky_value = actions * risky_growth.min()
+    worst_growth = worst_risky_value + (1 - actions) * safe_growth
+    actions = actions[worst_growth > config.cost * worst_risky_value]
+    grid_size = len(actions)
     risky_value = actions[:, None] * risky_growth[None, :]
     portfolio_growth = risky_value + (1 - actions[:, None]) * safe_growth
-    if np.any(portfolio_growth <= 0):
-        raise ValueError("max_risky_fraction allows ruin at the quadrature nodes")
     next_fraction: FloatArray = risky_value / portfolio_growth
     log_growth = np.log(portfolio_growth) @ weights
 
@@ -118,7 +132,11 @@ def solve_band(
     next_value = np.zeros_like(next_fraction)
     for step in reversed(range(horizon)):
         continuation[step] = log_growth + next_value @ weights
-        lower[step], upper[step] = _band_edges(actions, continuation[step], config.cost)
+        if fixed_band is None:
+            lower[step], upper[step] = _band_edges(actions, continuation[step], config.cost)
+        else:
+            lower[step] = min(fixed_band[0][step], actions[-1])
+            upper[step] = min(fixed_band[1][step], actions[-1])
         if step > 0:
             next_value = _band_value(
                 next_fraction, actions, continuation[step], lower[step], upper[step], config.cost
