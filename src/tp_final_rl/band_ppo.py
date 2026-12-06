@@ -25,7 +25,13 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 from torch.utils.tensorboard import SummaryWriter
 
 from tp_final_rl.dp import BandSolution, solve_band
-from tp_final_rl.env import COST_LEVELS, MONTHLY_TEN_YEARS, FloatArray, PortfolioConfig, PortfolioEnv
+from tp_final_rl.env import (
+    COST_LEVELS,
+    MONTHLY_TEN_YEARS,
+    FloatArray,
+    PortfolioConfig,
+    PortfolioEnv,
+)
 
 _ENVIRONMENTS = 8
 _CHECKPOINTS = 5
@@ -141,9 +147,7 @@ def policy_targets(model: PPO, config: PortfolioConfig) -> FloatArray:
 
 def band_error(targets: FloatArray, solution: BandSolution) -> float:
     """Return the mean absolute gap between learned targets and the exact band policy."""
-    exact = np.clip(
-        _FRACTIONS[None, :], solution.lower[_STEPS, None], solution.upper[_STEPS, None]
-    )
+    exact = np.clip(_FRACTIONS[None, :], solution.lower[_STEPS, None], solution.upper[_STEPS, None])
     return float(np.abs(targets - exact).mean())
 
 
@@ -214,7 +218,14 @@ def _run_study(args: argparse.Namespace) -> None:
     print(len(study.trials), "trials;", json.dumps(best))
 
 
-def _train_one(directory: Path, cost: float, seed: int, steps: int, settings: PpoSettings) -> float:
+def _train_one(
+    directory: Path,
+    cost: float,
+    seed: int,
+    steps: int,
+    settings: PpoSettings,
+    decay_learning_rate: bool,
+) -> float:
     torch.set_num_threads(1)
     run = directory / f"cost_{cost:g}" / f"seed_{seed}"
     run.mkdir(parents=True)
@@ -229,7 +240,12 @@ def _train_one(directory: Path, cost: float, seed: int, steps: int, settings: Pp
     ):
         writer = csv.writer(stream)
         writer.writerow(["steps", "band_error", "target_from_zero", "target_from_max"])
-        for _ in range(checkpoints):
+        for checkpoint in range(checkpoints):
+            if decay_learning_rate:
+                # Linear decay to zero in one step per checkpoint. SB3's own schedules
+                # restart at every ``learn`` call, so the rate is set here instead.
+                rate = settings.learning_rate * (1 - checkpoint / checkpoints)
+                model.lr_schedule = lambda _, rate=rate: rate
             model.learn(steps // checkpoints, reset_num_timesteps=False)
             targets = policy_targets(model, config)
             error = band_error(targets, solution)
@@ -237,7 +253,9 @@ def _train_one(directory: Path, cost: float, seed: int, steps: int, settings: Pp
             row = [model.num_timesteps, error, targets[0, 0], targets[0, -1]]
             writer.writerow(row)
             stream.flush()
-            for name, value in zip(("band_error", "lower_edge", "upper_edge"), row[1:], strict=True):
+            for name, value in zip(
+                ("band_error", "lower_edge", "upper_edge"), row[1:], strict=True
+            ):
                 tb.add_scalar(f"eval/{name}", value, model.num_timesteps)
     np.savez(
         run / "policy.npz",
@@ -261,13 +279,16 @@ def _run_training(args: argparse.Namespace) -> None:
         "costs": args.costs,
         "seeds": args.seeds,
         "steps": args.steps,
+        "decay_learning_rate": args.decay_learning_rate,
         "environments": _ENVIRONMENTS,
     }
     (directory / "config.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     runs = [(cost, seed) for cost in args.costs for seed in args.seeds]
     with ProcessPoolExecutor(args.workers) as pool:
         futures = [
-            pool.submit(_train_one, directory, cost, seed, args.steps, settings)
+            pool.submit(
+                _train_one, directory, cost, seed, args.steps, settings, args.decay_learning_rate
+            )
             for cost, seed in runs
         ]
         for (cost, seed), future in zip(runs, futures, strict=True):
@@ -291,6 +312,11 @@ def main() -> None:
     training.add_argument("--costs", type=float, nargs="+", default=list(COST_LEVELS))
     training.add_argument("--seeds", type=int, nargs="+", default=[11, 22, 33])
     training.add_argument("--steps", type=int, default=2_000_000, help="training steps per run")
+    training.add_argument(
+        "--decay-learning-rate",
+        action="store_true",
+        help="lower the learning rate linearly to zero over the run",
+    )
     training.set_defaults(run=_run_training)
 
     for command in (study, training):
