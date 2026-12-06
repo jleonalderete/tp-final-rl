@@ -581,3 +581,39 @@ growth gaps are measured in basis points of log growth over the episode.
 - **Artifacts:** A Windows file lock interrupted the batch status writer during the final
   group. All nine final model archives, test rows and action grids were verified. The
   batch status and `comparison.csv` were reconstructed from those files.
+
+### 2026-12-06_capital_iq_policy_stress
+
+- **Source:** Repository revision `ea1588a`. The SAC and PPO checkpoints came from
+  `5130545` and `a768a6a`, respectively, both from [PR #5](https://github.com/jleonalderete/tp-final-rl/pull/5).
+  The Capital IQ extract and evaluation script are local artifacts. The run's
+  `provenance.json` records their hashes and the hashes of all 18 checkpoints.
+- **Question:** After an observed price move, how often does a policy trade inside the
+  model's initial no-trade band, and how close does it get to the edge from outside?
+- **Design:** Take the earliest available 30-day return per issuer from the November
+  Capital IQ event extract. Apply each of the 256 returns to three starting risky
+  fractions: 50%, the lower edge, and the upper edge. Cash grows at 2% continuously
+  compounded for 30/365 years. Treat the resulting fraction as an initial state and
+  query the deterministic checkpoint with all 120 decisions remaining. Compare its
+  target with the initial DP policy at that same fraction. Each checkpoint reproduced
+  its saved initial action grid within 0.000002 in target fraction.
+- **Results:** Starting at 50%, the table gives the number of issuer states inside
+  the DP band and the share where the agent changed its allocation by at most 0.5 pp,
+  averaged over training seeds 11, 22 and 33.
+
+  | Cost per side | Issuers inside | SAC inaction | PPO inaction |
+  | ------------: | -------------: | -----------: | -----------: |
+  |          0.1% |            228 |         0.0% |         4.8% |
+  |          0.5% |            252 |        66.3% |         5.8% |
+  |            1% |            254 |        99.3% |         0.0% |
+
+- **Edge response:** At a 0.5% fee, 138 issuers moved outside from the lower edge
+  and 118 from the upper edge. The mean absolute target errors on those outside
+  states were 1.31 and 1.10 pp for SAC, versus 7.00 and 5.31 pp for PPO. At 0.1%,
+  PPO was closer to the reference from both edges (2.92 and 4.93 pp versus 6.33
+  and 5.89 pp for SAC).
+- **Scope:** All windows start on November 1–4, 2026 and overlap across issuers.
+  The experiment measures one allocation decision per scenario against the synthetic
+  model's rule. It does not estimate a subsequent realized portfolio return.
+- **Artifacts:** The run directory contains the evaluator, per-company decisions,
+  per-seed metrics, averages across seeds and TensorBoard scalars.
