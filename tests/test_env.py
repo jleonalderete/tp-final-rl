@@ -5,9 +5,16 @@ from typing import Any
 import numpy as np
 import pytest
 from gymnasium.error import ResetNeeded
+from gymnasium.spaces import Box
 from gymnasium.utils.env_checker import check_env
 
-from tp_final_rl.env import PortfolioConfig, PortfolioEnv
+from tp_final_rl.env import (
+    LEVERAGED_MONTHLY_TEN_YEARS,
+    MONTHLY_TEN_YEARS,
+    PortfolioConfig,
+    PortfolioEnv,
+    rebalancing_wealth_factor,
+)
 
 
 def test_gymnasium_contract() -> None:
@@ -256,3 +263,186 @@ def test_numerical_failures_preserve_state(config: PortfolioConfig) -> None:
     new_obs, new_info = env.reset(seed=11)
     np.testing.assert_array_equal(new_obs, obs)
     assert new_info == info
+
+
+ZERO_RETURNS = PortfolioConfig(mu=0, r=0, sigma=0)
+
+
+# Leverage needs an action range beyond [0, 1] and an unbounded fraction observation.
+@pytest.mark.filterwarnings("ignore:.*symmetric and normalized space")
+@pytest.mark.filterwarnings("ignore:.*maximum value is infinity")
+def test_monthly_configurations_satisfy_gymnasium_contract() -> None:
+    for config in (
+        replace(MONTHLY_TEN_YEARS, cost=0.01, random_initial_fraction=True),
+        replace(LEVERAGED_MONTHLY_TEN_YEARS, cost=0.005, control_variate=True),
+    ):
+        check_env(PortfolioEnv(config), skip_render_check=True)
+    assert MONTHLY_TEN_YEARS.merton_fraction == pytest.approx(0.5)
+    assert LEVERAGED_MONTHLY_TEN_YEARS.merton_fraction == pytest.approx(1.5)
+
+
+@pytest.mark.parametrize(
+    ("initial_fraction", "target", "expected_factor"),
+    [
+        (0.2, 0.6, 1.002 / 1.006),  # buy: (1 + c x) / (1 + c a)
+        (0.8, 0.3, 0.992 / 0.997),  # sell: (1 - c x) / (1 - c a)
+        (0.5, 1.8, 1.005 / 1.018),  # leveraged buy
+    ],
+)
+def test_cost_is_self_financing_and_leaves_exact_target(
+    initial_fraction: float, target: float, expected_factor: float
+) -> None:
+    config = replace(
+        ZERO_RETURNS,
+        cost=0.01,
+        max_risky_fraction=2.0,
+        initial_wealth=50,
+        initial_risky_fraction=initial_fraction,
+    )
+    env = PortfolioEnv(config)
+    env.reset(seed=3)
+    obs, reward, _, _, info = env.step(np.array([target]))
+    wealth = info["wealth"]
+    assert wealth == pytest.approx(50 * expected_factor)
+    assert obs[0] == pytest.approx(target)
+    assert reward == pytest.approx(math.log(expected_factor))
+    assert info["cost"] == pytest.approx(50 - wealth)
+    assert info["turnover"] == pytest.approx(abs(target - initial_fraction))
+    # The cost is exactly the rate times the risky value traded at post-trade wealth.
+    traded_value = abs(target * wealth - initial_fraction * 50)
+    assert info["cost"] == pytest.approx(0.01 * traded_value)
+    assert rebalancing_wealth_factor(initial_fraction, target, 0.01) == pytest.approx(
+        expected_factor
+    )
+
+
+def test_worked_example_with_cost_and_returns() -> None:
+    config = PortfolioConfig(
+        mu=365 * math.log(1.01), sigma=0, cost=0.01, initial_risky_fraction=0.2
+    )
+    env = PortfolioEnv(config)
+    env.reset(seed=1)
+    obs, reward, _, _, info = env.step(np.array([0.6]))
+    trade_factor = 1.002 / 1.006
+    market_growth = 0.6 * 1.01 + 0.4 * math.exp(0.02 / 365)
+    assert info["portfolio_growth"] == pytest.approx(market_growth)
+    assert info["wealth"] == pytest.approx(trade_factor * market_growth)
+    assert obs[0] == pytest.approx(0.6 * 1.01 / market_growth)
+    assert reward == pytest.approx(math.log(trade_factor * market_growth))
+
+
+def test_holding_the_current_fraction_pays_no_cost() -> None:
+    cost_free = PortfolioEnv(replace(MONTHLY_TEN_YEARS, initial_risky_fraction=0.7))
+    costly = PortfolioEnv(replace(MONTHLY_TEN_YEARS, cost=0.01, initial_risky_fraction=0.7))
+    obs_free, _ = cost_free.reset(seed=4)
+    obs_costly, _ = costly.reset(seed=4)
+    for _ in range(MONTHLY_TEN_YEARS.horizon):
+        free = cost_free.step(np.array([obs_free[0]]))
+        costly_step = costly.step(np.array([obs_costly[0]]))
+        obs_free, obs_costly = free[0], costly_step[0]
+        np.testing.assert_array_equal(obs_free, obs_costly)
+        assert free[1] == costly_step[1]
+        assert costly_step[4]["cost"] == 0
+        assert costly_step[4]["turnover"] == 0
+
+
+def test_costs_telescope_and_reduce_wealth_on_shared_shocks() -> None:
+    config = replace(MONTHLY_TEN_YEARS, initial_wealth=10)
+    cost_free = PortfolioEnv(config)
+    costly = PortfolioEnv(replace(config, cost=0.005))
+    cost_free.reset(seed=9)
+    costly.reset(seed=9)
+    targets = np.random.default_rng(9).uniform(0, 2, config.horizon)
+    rewards: list[float] = []
+    total_cost = 0.0
+    terminated = False
+    info: dict[str, Any] = {}
+    for target in targets:
+        _, _, _, _, free_info = cost_free.step(np.array([target]))
+        obs, reward, terminated, _, info = costly.step(np.array([target]))
+        rewards.append(reward)
+        total_cost += info["cost"]
+        assert costly.observation_space.contains(obs)
+        assert info["risky_growth"] == free_info["risky_growth"]
+        assert info["wealth"] < free_info["wealth"]
+    assert terminated
+    assert total_cost > 0
+    assert math.fsum(rewards) == pytest.approx(math.log(info["wealth"] / 10))
+
+
+def test_leverage_borrows_at_risk_free_rate_and_losses_raise_the_fraction() -> None:
+    # Zero volatility with these drifts produces a 10% risky loss and 1% cash growth.
+    config = PortfolioConfig(
+        mu=math.log(0.9), r=math.log(1.01), sigma=0, dt=1, horizon=2, max_risky_fraction=2
+    )
+    env = PortfolioEnv(config)
+    assert isinstance(env.observation_space, Box)
+    assert env.observation_space.high[0] == np.inf
+    assert env.action_space.contains(np.array([2.0]))
+    env.reset(seed=0)
+    obs, reward, _, _, info = env.step(np.array([2.0]))
+    growth = 2 * 0.9 - 1 * 1.01
+    assert info["wealth"] == pytest.approx(growth)
+    assert obs[0] == pytest.approx(1.8 / growth)
+    assert obs[0] > 2
+    assert env.observation_space.contains(obs)
+    assert reward == pytest.approx(math.log(growth))
+    with pytest.raises(ValueError, match="action"):
+        env.step(np.array([2.01]))
+
+
+def test_leveraged_ruin_raises_and_preserves_state() -> None:
+    config = PortfolioConfig(mu=math.log(0.4), r=0, sigma=0, dt=1, max_risky_fraction=2)
+    env = PortfolioEnv(config)
+    env.reset(seed=0)
+    with pytest.raises(FloatingPointError, match="numerical limits"):
+        env.step(np.array([2.0]))
+    assert env._wealth == 1
+    assert env._elapsed_days == 0
+
+
+def test_random_initial_fraction_covers_the_action_range_and_replays() -> None:
+    config = replace(MONTHLY_TEN_YEARS, random_initial_fraction=True)
+    env = PortfolioEnv(config)
+    fractions = [env.reset(seed=seed)[0][0] for seed in range(200)]
+    assert min(fractions) >= 0
+    assert max(fractions) <= config.max_risky_fraction
+    assert min(fractions) < 0.2
+    assert max(fractions) > 1.8
+    assert env.reset(seed=5)[0][0] == fractions[5]
+    assert PortfolioEnv(MONTHLY_TEN_YEARS).reset(seed=5)[0][0] == 0
+
+
+def test_control_variate_removes_the_shock_term_and_most_reward_noise() -> None:
+    plain = PortfolioEnv(MONTHLY_TEN_YEARS)
+    controlled = PortfolioEnv(replace(MONTHLY_TEN_YEARS, control_variate=True))
+    plain.reset(seed=6)
+    controlled.reset(seed=6)
+    plain_rewards: list[float] = []
+    controlled_rewards: list[float] = []
+    for _ in range(MONTHLY_TEN_YEARS.horizon):
+        plain_obs, plain_reward, _, _, info = plain.step(np.array([0.5]))
+        controlled_obs, controlled_reward, _, _, _ = controlled.step(np.array([0.5]))
+        np.testing.assert_array_equal(plain_obs, controlled_obs)
+        noise = 0.5 * 0.20 * math.sqrt(1 / 12) * info["shock"]
+        assert controlled_reward == pytest.approx(plain_reward - noise)
+        plain_rewards.append(plain_reward)
+        controlled_rewards.append(controlled_reward)
+    assert np.std(controlled_rewards) < np.std(plain_rewards) / 20
+
+
+@pytest.mark.parametrize(
+    ("changes", "field"),
+    [
+        ({"cost": -0.01}, "cost"),
+        ({"cost": math.nan}, "cost"),
+        ({"cost": 1.0}, "cost"),
+        ({"cost": 0.5, "max_risky_fraction": 2.0}, "cost"),
+        ({"max_risky_fraction": 0.0}, "max_risky_fraction"),
+        ({"max_risky_fraction": math.inf}, "max_risky_fraction"),
+        ({"initial_risky_fraction": 1.5}, "initial_risky_fraction"),
+    ],
+)
+def test_invalid_cost_and_leverage_configuration(changes: dict[str, float], field: str) -> None:
+    with pytest.raises(ValueError, match=field):
+        replace(PortfolioConfig(), **changes)

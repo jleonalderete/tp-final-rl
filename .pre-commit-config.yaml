@@ -20,8 +20,8 @@ repos:
       - id: check-yaml
       - id: detect-private-key
       - id: end-of-file-fixer
-        # Windows may check this symlink out as its target path without a newline.
-        exclude: ^CLAUDE\.md$
+        # Windows may check these symlinks out as their target path without a newline.
+        exclude: ^(CLAUDE\.md|\.claude/skills)$
       - id: mixed-line-ending
         args: [--fix=lf]
       - id: trailing-whitespace

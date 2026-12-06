@@ -15,10 +15,10 @@ limited to what applies to this project. Where they differ, the original prevail
 
 ## Deadlines
 
-| Milestone                                                           | Date               |
-| ------------------------------------------------------------------- | ------------------ |
-| Submission of the written report, the code, and supporting material | Nov 29, 23:59      |
-| 15-minute oral defense                                              | TBD, around Dec 10 |
+| Milestone                                                           | Date         |
+| ------------------------------------------------------------------- | ------------ |
+| Submission of the written report, the code, and supporting material | Dec 6, 23:59 |
+| 15-minute oral defense                                              | Dec 14       |
 
 In the defense, the professors question each member about the report, including the diagnostic
 case study, and assign the final grade.
