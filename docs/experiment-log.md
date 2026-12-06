@@ -452,7 +452,7 @@ growth gaps are measured in basis points of log growth over the episode.
 ### 2026-12-05_learned_model_planning
 
 - **Author:** Joaquín, with Claude Code.
-- **Commit:** `70e8552` (PR pending).
+- **Commit:** `70e8552` (PR #6).
 - **Goal:** Measure how many observed returns a model-based agent needs to plan a band close to
   the exact one, as the reference for the model-free runs with costs.
 - **Configuration:** `MONTHLY_TEN_YEARS` at a 0.5% cost per side. The agent estimates the drift
@@ -486,7 +486,7 @@ growth gaps are measured in basis points of log growth over the episode.
 
 ### 2026-12-05_band_ppo_hpo
 
-- **Commit:** `70e8552`. **Pull request:** pending.
+- **Commit:** `70e8552`. **Pull request:** #6.
 - **Goal:** Find PPO hyperparameters that learn the no-trade band at one cost, to reuse at the
   other costs.
 - **Configuration:** `MONTHLY_TEN_YEARS` at a 0.5% cost per side, with a random initial fraction
@@ -516,7 +516,7 @@ growth gaps are measured in basis points of log growth over the episode.
 
 ### 2026-12-06_band_ppo_costs
 
-- **Commit:** `70e8552`. **Pull request:** pending.
+- **Commit:** `70e8552`. **Pull request:** #6.
 - **Goal:** Train the study's best settings at every cost with fresh seeds, to see whether the
   band is learned and how it widens with the cost.
 - **Configuration:** The best settings of `2026-12-05_band_ppo_hpo`, constant learning rate
@@ -553,7 +553,7 @@ growth gaps are measured in basis points of log growth over the episode.
 ### 2026-12-06_band_ppo_costs_lr_decay
 
 - **Commit:** `2983aba`, launched from its code before it was committed. **Pull
-  request:** pending.
+  request:** #6.
 - **Goal:** Test whether lowering the learning rate during training removes the collapses of
   `2026-12-06_band_ppo_costs`.
 - **Configuration:** As that entry, but the learning rate falls linearly from 1.76e-3 to zero,
