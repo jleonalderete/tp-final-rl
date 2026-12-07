@@ -449,6 +449,175 @@ growth gaps are measured in basis points of log growth over the episode.
   for annual log growth versus Merton included zero in the new market.
   Per-seed metrics and checkpoint comparisons are in `results.md` and `comparison.csv`.
 
+### 2026-12-05_sac_comparison
+
+- **Commit:** `7dccb4ab86b3ca7b8481207ef2cef692bf1e5491`, clean at launch.
+- **Pull request:** [#4](https://github.com/jleonalderete/tp-final-rl/pull/4).
+- **Goal:** Compare SAC with the existing antithetic PPO runs in the original cost-free
+  market. Use seeds 11, 22 and 33, 500,000 decisions for each seed and horizon, and horizons
+  of one and 365 days. The annual actor ignores remaining time and both critics observe it.
+- **Configuration:** Start the deterministic target at 25% and use undiscounted returns.
+  SAC uses 1,000 warm-up decisions, batches of 100, two 32-unit hidden layers, a training
+  reward multiplier of 1,000 and a fixed entropy coefficient of 0.001 in the scaled units.
+  The multiplier sets the numerical scale of the critic targets. The entropy coefficient
+  sets the weight of exploration relative to the scaled reward. Evaluation uses the same
+  single-shock paths and unscaled growth metrics as PPO.
+- **Criterion:** Daily mean absolute allocation error at or below 5 pp at 490,000 and
+  500,000 steps and on the final 1,024 held-out episodes. The run directory records progress
+  in `status.json` and writes the six final results to `results.csv`.
+- **Reproduce** with fresh output directories:
+
+  ```powershell
+  uv run --locked python -m tp_final_rl.train --algorithm sac --horizon 1 --reward-mode antithetic --seeds 11 22 33 --steps 500000 --output-dir runs/2026-12-05_sac_one_day
+  uv run --locked python -m tp_final_rl.train --algorithm sac --horizon 365 --hide-actor-time --reward-mode antithetic --seeds 11 22 33 --steps 500000 --output-dir runs/2026-12-05_sac_annual
+  ```
+
+- **Results:** All six runs completed. Every seed met the 5 pp criterion at both late
+  checkpoints and on the held-out test for both horizons. Final test results were:
+
+  | Seed | One-day mean target | One-day MAE (pp) | Annual mean target | Annual daily MAE (pp) |
+  | ---: | ------------------: | ---------------: | -----------------: | --------------------: |
+  |   11 |              51.09% |             1.09 |             51.97% |                  2.00 |
+  |   22 |              50.11% |             0.11 |             50.07% |                  0.07 |
+  |   33 |              51.27% |             1.27 |             51.26% |                  1.26 |
+
+- **Comparison:** Mean final allocation error across seeds was 0.82 pp for one day and
+  1.11 pp for 365 days, compared with 2.53 and 7.48 pp for the corresponding PPO runs.
+  The annual recovery count rose from two of three with PPO to three of three with SAC.
+  For each annual SAC policy, the paired 95% interval for log growth versus Merton included
+  zero. This comparison matches the number of market decisions across the tested
+  configurations. SAC and PPO use different training updates and exploration settings.
+
+### 2026-12-05_sac_cost_overnight
+
+- **Commit:** `51305455b79c40b061bacd8fc8d7528616c8ce9a`, clean at launch.
+- **Pull request:** [#5](https://github.com/jleonalderete/tp-final-rl/pull/5).
+- **Goal:** Check how closely SAC approximates the finite-horizon no-trade policy and
+  whether its inaction region widens with proportional fees.
+- **Configuration:** Monthly decisions over ten years, leverage capped at two, random
+  initial risky fractions, and three seeds (11, 22, 33) per cost. Train for 500,000
+  decisions per run using the environment's control variate. Test on 512 shared
+  trajectories with realized log rewards at each cost.
+- **Evaluation:** Compare with the dynamic-programming band, capped buy-and-hold,
+  and rebalancing to Merton after every decision. Record allocation error near the band,
+  fees paid, turnover and paired terminal log-growth differences. Count target changes
+  of at most 0.5 percentage points as approximate inaction for the grid diagnostic.
+  The grid records the SAC and benchmark actions across all 120 decisions.
+- **Reproduce** in a fresh output directory:
+
+  ```powershell
+  foreach ($cost in 0.005, 0.001, 0.01) {
+      foreach ($seed in 11, 22, 33) {
+          $basisPoints = [int]($cost * 10000)
+          uv run --locked python -m tp_final_rl.train_costs --cost $cost --seed $seed --steps 500000 --output-dir "runs/2026-12-05_sac_cost_overnight/cost_${basisPoints}bp_seed_$seed"
+      }
+  }
+  ```
+
+- **Results:** All nine runs completed at 02:55 on December 6, Argentina time. The table
+  reports means across three seeds. Early inaction is the share of grid points inside
+  the benchmark's initial band where the target differs from the current fraction by at
+  most 0.5 percentage points. Growth differences are in basis points over ten years.
+
+  | Cost per side | Initial benchmark band | Initial inaction inside band | Target MAE near initial band (pp) | Benchmark minus SAC (bp) | SAC minus fixed 50% (bp) |
+  | ------------: | :--------------------: | ---------------------------: | --------------------------------: | -----------------------: | -----------------------: |
+  |          0.1% |      46.3%–53.7%       |                         0.0% |                              6.35 |                    14.17 |                    -9.76 |
+  |          0.5% |      43.0%–57.0%       |                        64.4% |                              4.65 |                    21.52 |                    31.68 |
+  |            1% |      41.0%–59.1%       |                        84.7% |                              3.42 |                     5.42 |                   121.52 |
+
+- **Band shape:** On the 0.5 pp grid, the widest contiguous approximate-inaction region
+  intersecting the initial benchmark band averaged 0, 9.5 and 18.3 pp as costs rose.
+  A width of zero here means no grid point met the threshold inside the initial band.
+  The regions could be offset from the benchmark edges, and the initial inaction share
+  at 0.5% varied from 20.7% to 89.7% across seeds. At the final decision, average inaction
+  inside the wider benchmark band was 2.8%, 9.7% and 25.3%, respectively.
+- **Interpretation:** SAC learned wider regions of approximate inaction at the start
+  as fees rose and reduced turnover relative to the fixed-target policy in all nine
+  runs. The full finite-horizon band remained difficult to match, especially at the
+  last decision. Eight of nine paired 95% growth intervals against the benchmark
+  included zero. Seed 11 at 0.1% had a positive benchmark advantage.
+
+### 2026-12-06_ppo_cost_comparison
+
+- **Commit:** `a768a6a160e3ca6cfdefff13e591054e1714047a`, clean at launch.
+- **Pull request:** [#5](https://github.com/jleonalderete/tp-final-rl/pull/5).
+- **Goal:** Compare PPO and SAC on the finite-horizon no-trade band at the same market
+  decision budget.
+- **Configuration:** Match the SAC cost levels, training seeds, randomized initial
+  allocations, 500,000 decisions per run, control variate, and 512 held-out paths.
+  Use PPO's existing 1,000-step rollouts, unscaled training rewards, and an actor
+  that observes time remaining. Initialize both policies at a deterministic 50%
+  target given the 200% maximum risky fraction.
+- **Evaluation:** Use the same grid, approximate inaction threshold, benchmark and
+  comparison policies as the SAC runs. The batch records its progress and final
+  metrics in `runs/2026-12-06_ppo_cost_comparison/`.
+- **Reproduce** in fresh output directories:
+
+  ```powershell
+  foreach ($cost in 0.005, 0.001, 0.01) {
+      foreach ($seed in 11, 22, 33) {
+          $basisPoints = [int]($cost * 10000)
+          uv run --locked python -m tp_final_rl.train_costs --algorithm ppo --cost $cost --seed $seed --steps 500000 --output-dir "runs/2026-12-06_ppo_cost_comparison/cost_${basisPoints}bp_seed_$seed"
+      }
+  }
+  ```
+
+- **Results:** All nine policies completed 500,000 decisions and evaluation on the 512
+  held-out paths. The initial inaction share is the mean across seeds of the fraction
+  of grid points inside the benchmark band where the allocation changes by at most
+  0.5 pp. Growth gaps are means across seeds, in basis points of ten-year log growth.
+
+  | Cost per side | PPO initial inaction | SAC initial inaction | Benchmark minus PPO (bp) | Benchmark minus SAC (bp) |
+  | ------------: | -------------------: | -------------------: | -----------------------: | -----------------------: |
+  |          0.1% |                11.1% |                 0.0% |                     4.67 |                    14.17 |
+  |          0.5% |                 4.6% |                64.4% |                    43.77 |                    21.52 |
+  |            1% |                 0.0% |                84.7% |                     5.01 |                     5.42 |
+
+- **Interpretation:** The average width of PPO's longest approximate-inaction interval
+  intersecting the benchmark band at the start was 0.5, 0.5 and 0 pp as costs rose.
+  PPO missed the widening pattern that SAC showed. At 1%, both methods had similar
+  mean log growth on the test paths, while PPO traded more and rarely matched the
+  benchmark's inaction decisions. A small growth gap can coexist with different policies.
+- **Artifacts:** A Windows file lock interrupted the batch status writer during the final
+  group. All nine final model archives, test rows and action grids were verified. The
+  batch status and `comparison.csv` were reconstructed from those files.
+
+### 2026-12-06_capital_iq_policy_stress
+
+- **Source:** Repository revision `ea1588a`. The SAC and PPO checkpoints came from
+  `5130545` and `a768a6a`, respectively, both from [PR #5](https://github.com/jleonalderete/tp-final-rl/pull/5).
+  The Capital IQ extract and evaluation script are local artifacts. The run's
+  `provenance.json` records their hashes and the hashes of all 18 checkpoints.
+- **Question:** After an observed price move, how often does a policy trade inside the
+  model's initial no-trade band, and how close does it get to the edge from outside?
+- **Design:** Take the earliest available 30-day return per issuer from the November
+  Capital IQ event extract. Apply each of the 256 returns to three starting risky
+  fractions: 50%, the lower edge, and the upper edge. Cash grows at 2% continuously
+  compounded for 30/365 years. Treat the resulting fraction as an initial state and
+  query the deterministic checkpoint with all 120 decisions remaining. Compare its
+  target with the initial DP policy at that same fraction. Each checkpoint reproduced
+  its saved initial action grid within 0.000002 in target fraction.
+- **Results:** Starting at 50%, the table gives the number of issuer states inside
+  the DP band and the share where the agent changed its allocation by at most 0.5 pp,
+  averaged over training seeds 11, 22 and 33.
+
+  | Cost per side | Issuers inside | SAC inaction | PPO inaction |
+  | ------------: | -------------: | -----------: | -----------: |
+  |          0.1% |            228 |         0.0% |         4.8% |
+  |          0.5% |            252 |        66.3% |         5.8% |
+  |            1% |            254 |        99.3% |         0.0% |
+
+- **Edge response:** At a 0.5% fee, 138 issuers moved outside from the lower edge
+  and 118 from the upper edge. The mean absolute target errors on those outside
+  states were 1.31 and 1.10 pp for SAC, versus 7.00 and 5.31 pp for PPO. At 0.1%,
+  PPO was closer to the reference from both edges (2.92 and 4.93 pp versus 6.33
+  and 5.89 pp for SAC).
+- **Scope:** All windows start on November 1–4, 2026 and overlap across issuers.
+  The experiment measures one allocation decision per scenario against the synthetic
+  model's rule. It does not estimate a subsequent realized portfolio return.
+- **Artifacts:** The run directory contains the evaluator, per-company decisions,
+  per-seed metrics, averages across seeds and TensorBoard scalars.
+
 ### 2026-12-05_learned_model_planning
 
 - **Author:** Joaquín, with Claude Code.
@@ -583,6 +752,155 @@ growth gaps are measured in basis points of log growth over the episode.
   root law can't be read from these edges. Buying from cash costs now and pays back over the
   rest of the episode, so the lower edge depends on the critic's long-horizon estimate; this
   explanation has not been checked.
+
+### 2026-12-06_fixed_fraction_sweep
+
+- **Author:** Project team.
+- **Commit:** `6da6cd4` ([PR #8](https://github.com/jleonalderete/tp-final-rl/pull/8)).
+- **Goal:** Measure by simulation the mean annual log growth of holding a fixed risky fraction,
+  leveraged ones included, with enough sample to separate Merton's 50% from its neighbors.
+- **Configuration:** Default market without costs: `mu = 0.04`, `r = 0.02`, `sigma = 0.20`,
+  365 daily steps, `dt = 1/365`, borrowing at `r` up to 200%. Each fraction is rebalanced every
+  day. 97 fractions: 0% to 200% every 2.5%, plus 45% to 55% every 0.5%, all on the same paths.
+  20 seeds (0 to 19) with 5,000,000 one-year paths each, 100 million in total. Paths come in
+  chunks of 10,000 with their own generator, so results do not depend on the thread count. The
+  run took 1,056 s on 28 threads. Reproduce with:
+
+  ```bash
+  uv run python -m tp_final_rl.fixed_fraction --episodes 5000000 --output-dir runs/2026-12-06_fixed_fraction_sweep
+  ```
+
+- **Result:** The best fraction is 50% in all 20 seeds on the 2.5% grid. On the 0.5% grid it is
+  50% in 15 seeds, and 49.5% or 50.5% in the other five. That fits a 0.005 bp gap measured
+  with a 0.0045 bp standard error per seed. Pooled, 50% gives 2.50002% ± 0.20 bp. A parabola
+  fitted to the pooled means between 40% and 60% peaks at 50.001% ± 0.084 points, where the
+  interval comes from the spread across seeds. The daily model peaks at 50.000%. All 97 paired
+  differences contain both theoretical values, the continuous `-(a - 0.5)**2 * sigma**2 / 2` and
+  the exact daily expectation computed by quadrature, inside their 95% interval. Tables are in
+  `summary.csv` and `per_seed.csv`, and the peak estimates in `results.json`, all under
+  `runs/2026-12-06_fixed_fraction_sweep/`, together with the figure
+  `fixed_fraction_sweep.pdf`.
+
+  | Fraction | Mean (%) | 95% CI (bp) | Minus 50% (bp) | 95% CI (bp) | Continuous (bp) | Daily (bp) |
+  | -------: | -------: | ----------: | -------------: | ----------: | --------------: | ---------: |
+  |       0% |   2.0000 |      ± 0.00 |        -50.002 |     ± 0.196 |         -50.000 |    -49.999 |
+  |      25% |   2.3750 |      ± 0.10 |        -12.501 |     ± 0.098 |         -12.500 |    -12.499 |
+  |    47.5% |   2.4988 |      ± 0.19 |         -0.125 |     ± 0.010 |          -0.125 |     -0.125 |
+  |    49.5% |   2.5000 |      ± 0.19 |         -0.005 |     ± 0.002 |          -0.005 |     -0.005 |
+  |      50% |   2.5000 |      ± 0.20 |              0 |           0 |               0 |          0 |
+  |    50.5% |   2.5000 |      ± 0.20 |         -0.005 |     ± 0.002 |          -0.005 |     -0.005 |
+  |    52.5% |   2.4988 |      ± 0.21 |         -0.125 |     ± 0.010 |          -0.125 |     -0.125 |
+  |    57.5% |   2.4888 |      ± 0.23 |         -1.125 |     ± 0.029 |          -1.125 |     -1.125 |
+  |      75% |   2.3750 |      ± 0.29 |        -12.498 |     ± 0.098 |         -12.500 |    -12.499 |
+  |     100% |   2.0000 |      ± 0.39 |        -49.997 |     ± 0.196 |         -50.000 |    -49.999 |
+  |     150% |   0.4999 |      ± 0.59 |       -200.017 |     ± 0.392 |        -200.000 |   -200.022 |
+  |     200% |  -2.0013 |      ± 0.78 |       -450.134 |     ± 0.588 |        -450.000 |   -450.142 |
+
+- **Conclusion:** The simulation recovers Merton's fraction with a precision of about a tenth
+  of a percentage point, and matches the theoretical curve from 0% to 200%. Holding 100% earns
+  the same as the bond, and 200% loses 2% a year. The paired differences are almost noiseless
+  because, without costs, the gap between two fractions depends on the path almost only through
+  the final price, as `(a - 0.5) * sigma * W_T`. Their z-score is therefore close to
+  `1000 * |a - 0.5|` at this sample size. This curve is the reference against which the trained
+  agents' allocations are measured.
+
+### 2026-12-06_td3_cost_comparison
+
+- **Commit:** `fc92ba9`, clean at launch.
+- **Pull request:** [#9](https://github.com/jleonalderete/tp-final-rl/pull/9), stacked on
+  [#5](https://github.com/jleonalderete/tp-final-rl/pull/5).
+- **Goal:** Test whether a deterministic policy learns the no-trade band better than a
+  stochastic one. PPO and SAC optimize a noisy policy that pays a fee for every sampled
+  move, which may make it hard to learn to stay still. TD3 learns a deterministic policy
+  and explores with noise added outside it.
+- **Configuration:** The environment, seeds, decision budget, control variate, randomized
+  initial fractions and 512 test paths of `2026-12-05_sac_cost_overnight`. Costs of 0.1%,
+  0.5% and 1% per side, plus 0% as a control against Merton's 50%. Seeds 11, 22 and 33, so
+  12 runs of 500,000 decisions. TD3 copies every setting it shares with SAC: two 32-unit
+  hidden layers, undiscounted returns, the training reward multiplier of 1,000, batches of
+  100, 1,000 warm-up decisions, learning rate 0.0003, and a deterministic initial target
+  of 50%. Its own parameters were fixed before the sweep, in points of risky fraction:
+  Gaussian exploration noise with a standard deviation of 10 points, target smoothing
+  noise of 2 points clipped at 5, and the default actor delay of 2. One action unit spans
+  100 points at the 200% cap, so the library receives 0.1, 0.02 and 0.05. Its default
+  smoothing of 0.2 units would be 20 points, wider than the 7 to 18 point initial bands.
+- **Evaluation:** The grid, inaction threshold, benchmark band and metrics of the SAC and
+  PPO cost runs, unchanged. At 0% the benchmark band collapses to 50%, so the target
+  error near the band is the error against Merton.
+- **Predictions, recorded before the sweep:**
+  1. If the hypothesis holds, TD3 matches or beats SAC on initial inaction inside the band
+     at all three costs, and clearly beats PPO.
+  2. Without costs, TD3 lands close to SAC, around 1 pp of allocation error.
+  3. If TD3 behaves like PPO, the hypothesis is rejected and SAC's advantage comes from
+     something else.
+- **Limitations:** Three seeds per configuration and no hyperparameter search. TD3 and
+  SAC differ in more than the policy type (entropy bonus, target smoothing, actor delay),
+  so the result can support or weaken the hypothesis but not prove it. The SAC reference
+  for prediction 2 comes from the daily cost-free runs, not from this monthly setting.
+- **Reproduce** in a fresh output directory:
+
+  ```bash
+  for cost in 0 0.001 0.005 0.01; do
+      for seed in 11 22 33; do
+          bp=$(python -c "print(round($cost * 10000))")
+          uv run --locked python -m tp_final_rl.train_costs --algorithm td3 --cost "$cost" --seed "$seed" --steps 500000 --output-dir "runs/2026-12-06_td3_cost_comparison/cost_${bp}bp_seed_$seed" &
+      done
+  done
+  wait
+  ```
+
+- **Results:** All 12 runs completed 500,000 decisions and the 512-path test, in 25
+  minutes of wall time on 12 single-thread processes. Inaction and target error are at the
+  first decision, on the grid. Growth gaps are in basis points of ten-year log growth,
+  benchmark minus agent, and the interval is the mean half-width of the per-seed paired
+  95% intervals. Turnover and fees are per path; fees are in basis points of initial
+  wealth. SAC and PPO values come from the entries above; their runs recorded no
+  intervals, turnover or fees, and PPO recorded no target error.
+
+  | Cost per side | Initial inaction PPO / SAC / TD3 | Target MAE near band SAC / TD3 (pp) | Benchmark minus PPO / SAC / TD3 (bp) | TD3 95% half-width (bp) | TD3 / band turnover | TD3 / band fees (bp) |
+  | ------------: | -------------------------------: | ----------------------------------: | -----------------------------------: | ----------------------: | ------------------: | -------------------: |
+  |          0.1% |              11.1% / 0.0% / 2.2% |                         6.35 / 8.09 |                 4.67 / 14.17 / 53.80 |                   53.62 |       1.784 / 0.858 |         19.98 / 9.00 |
+  |          0.5% |              4.6% / 64.4% / 100% |                         4.65 / 6.52 |                43.77 / 21.52 / -8.20 |                   39.59 |       0.777 / 0.711 |        41.71 / 36.87 |
+  |            1% |             0.0% / 84.7% / 74.8% |                         3.42 / 6.01 |                   5.01 / 5.42 / 9.11 |                   39.52 |       0.817 / 0.657 |        88.03 / 68.10 |
+
+  TD3 per seed (11, 22, 33):
+
+  | Cost per side |   Initial inaction | Target MAE near band (pp) | Benchmark minus TD3 (bp, paired 95% interval) |           Turnover |           Fees (bp) |
+  | ------------: | -----------------: | ------------------------: | :-------------------------------------------- | -----------------: | ------------------: |
+  |            0% |          — / — / — |        3.64 / 7.48 / 4.23 | 3.4 ± 37.4 / -3.2 ± 39.4 / -2.1 ± 35.3        | 1.99 / 2.02 / 2.13 |           0 / 0 / 0 |
+  |          0.1% |       6.7 / 0 / 0% |       3.67 / 3.42 / 17.17 | 13.0 ± 25.2 / 21.8 ± 33.1 / 126.6 ± 102.5     | 1.94 / 1.68 / 1.73 |  21.5 / 18.6 / 19.9 |
+  |          0.5% |   100 / 100 / 100% |        6.26 / 6.87 / 6.43 | -7.6 ± 39.4 / -16.1 ± 42.4 / -1.0 ± 37.0      | 0.83 / 0.76 / 0.74 |  45.3 / 41.2 / 38.7 |
+  |            1% | 86.5 / 100 / 37.8% |        6.38 / 6.35 / 5.30 | -2.7 ± 38.9 / -9.7 ± 39.5 / 39.7 ± 40.2       | 0.80 / 0.67 / 0.99 | 86.3 / 71.7 / 106.2 |
+
+- **Without costs:** The benchmark band collapses to 50%, so the target error near it is
+  the error against Merton: 5.12 pp at the first decision (3.64, 7.48, 4.23 by seed) and
+  6.95 pp averaged over all 120 decisions on fractions from 30% to 70%. Mean log growth
+  matched the benchmark within 1 bp, with every interval including zero.
+- **Band shape:** At the first decision, TD3's widest approximate-inaction region
+  intersecting the benchmark band averaged 0.3, 26.5 and 23.8 pp as costs rose, against
+  benchmark widths of 7.4, 14 and 18.1 pp. At 0.5% and 1% the region covers the band but
+  is wider and shifted up (for example 42%–70.5% for seed 22 at 0.5%), so full inaction
+  inside the band partly reflects a policy that also holds where it should trade. At the
+  last decision, inaction inside the much wider benchmark band was 2.2%, 15.9% and 18.0%.
+- **Predictions:**
+  1. Partly met. TD3 beat SAC on initial inaction at 0.1% (2.2% against 0.0%, both near
+     zero) and 0.5% (100% against 64.4%), but not at 1% (74.8% against 84.7%; seed 33 held
+     at only 37.8%). It clearly beat PPO at 0.5% and 1%, not at 0.1% (2.2% against 11.1%).
+  2. Not met. The error against Merton was 5 to 7 pp, not about 1 pp. The SAC reference
+     came from daily cost-free runs, so this comparison is loose.
+  3. Not met. TD3 did not behave like PPO: at 0.5% and 1% it held inside the band in at
+     least 75% of grid points on average, where PPO held in 5% or less.
+- **Interpretation:** The results support the hypothesis at the two higher costs: the
+  deterministic policy learned to stay still at least as often as SAC and far more than
+  PPO. They do not prove it, because TD3 and SAC also differ in the entropy bonus, target
+  smoothing and actor delay, and there are three seeds per cost. TD3's inaction regions
+  are wider than the benchmark and its targets are less precise near the band (6 to 8 pp
+  against SAC's 3.4 to 6.4), and at 0.1% it neither held nor grew as well (seed 33 lost
+  127 bp to the benchmark). Except for that seed and seed 33 at 1%, every paired
+  interval against the benchmark included zero.
+- **Artifacts:** `results.csv` and `results.txt` in the run directory hold the per-seed and
+  mean metrics; each run directory holds `config.json`, `eval.csv`, `test.csv`,
+  `policy_grid.csv`, TensorBoard logs and `model.zip`.
 
 ### 2026-12-06_band_cloning
 
