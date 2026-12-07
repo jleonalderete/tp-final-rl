@@ -28,7 +28,8 @@ Template:
 ### 2026-12-06_discrete_value_agents
 
 - **Author:** Joaquín León Alderete, run by Claude Code.
-- **Commit:** recorded at launch.
+- **Commit:** `58ba751`, clean at launch; `aggregate` from `e331c40`, which only adds
+  provisional summaries of unfinished runs. Pull request: to be linked.
 - **Goal:** Does a value-based agent with "no trade" as an explicit action learn the no-trade
   band better than SAC and PPO with a continuous action?
 - **Configuration:** `MONTHLY_TEN_YEARS` (monthly steps, 120 decisions, fraction up to 200%,
@@ -72,3 +73,45 @@ Template:
   uv run python -m tp_final_rl.train_discrete sweep --workers 24 --output-dir runs/2026-12-06_discrete_value_agents
   uv run python -m tp_final_rl.train_discrete aggregate --sweep-dir runs/2026-12-06_discrete_value_agents
   ```
+
+- **Run:** Launched at 22:34 with 24 processes, QR-DQN first. The coordinator paused all workers
+  at 22:43–22:45 and 22:49–23:01 to let another sweep finish; this changed wall time only. All 80
+  runs completed at 23:51, none failed. Means ± standard deviation across 5 seeds, final scores:
+
+  | Cost | Actions | Algorithm | Band error  | Near-band error | Inaction | Gap vs band (bp) |
+  | ---- | ------- | --------- | ----------- | --------------- | -------- | ---------------- |
+  | 0    | B       | DQN       | 0.44 ± 0.01 | 0.09 ± 0.01     | –        | 52 ± 36          |
+  | 0    | B       | QR-DQN    | 0.49 ± 0.03 | 0.15 ± 0.07     | –        | 185 ± 145        |
+  | 0    | A       | DQN       | 0.19 ± 0.12 | 0.21 ± 0.12     | –        | 130 ± 132        |
+  | 0    | A       | QR-DQN    | 0.16 ± 0.07 | 0.18 ± 0.11     | –        | 108 ± 102        |
+  | 0.1% | B       | DQN       | 0.42 ± 0.01 | 0.07 ± 0.02     | 11 ± 24% | 38 ± 17          |
+  | 0.1% | B       | QR-DQN    | 0.47 ± 0.03 | 0.15 ± 0.09     | 0 ± 0%   | 218 ± 188        |
+  | 0.1% | A       | DQN       | 0.17 ± 0.03 | 0.12 ± 0.06     | 4 ± 9%   | 18 ± 37          |
+  | 0.1% | A       | QR-DQN    | 0.16 ± 0.09 | 0.16 ± 0.12     | 4 ± 9%   | 112 ± 112        |
+  | 0.5% | B       | DQN       | 0.41 ± 0.01 | 0.06 ± 0.01     | 1 ± 2%   | 24 ± 21          |
+  | 0.5% | B       | QR-DQN    | 0.45 ± 0.01 | 0.09 ± 0.03     | 0 ± 0%   | 310 ± 100        |
+  | 0.5% | A       | DQN       | 0.20 ± 0.03 | 0.08 ± 0.02     | 6 ± 6%   | 50 ± 29          |
+  | 0.5% | A       | QR-DQN    | 0.32 ± 0.21 | 0.30 ± 0.26     | 4 ± 6%   | 379 ± 450        |
+  | 1%   | B       | DQN       | 0.39 ± 0.01 | 0.06 ± 0.00     | 84 ± 31% | −9 ± 19          |
+  | 1%   | B       | QR-DQN    | 0.43 ± 0.02 | 0.07 ± 0.01     | 20 ± 45% | 297 ± 186        |
+  | 1%   | A       | DQN       | 0.25 ± 0.04 | 0.11 ± 0.06     | 5 ± 4%   | 115 ± 40         |
+  | 1%   | A       | QR-DQN    | 0.30 ± 0.21 | 0.30 ± 0.25     | 3 ± 4%   | 429 ± 453        |
+
+  Merton error without costs equals the band error of the zero-cost rows. B's full-grid band
+  error stays near 0.4 because it cannot reach the band from the extremes in one step. Full
+  scores and per-run growth intervals are in `summary.csv` and each run's `metrics.csv`.
+
+- **Predictions:**
+  1. Held only for DQN at 1% (84% against 5%). At 0.1% and 0.5%, and for QR-DQN at every cost,
+     B did not hold more than A.
+  2. Did not hold: A's reversal variation was 0.01–0.35 and B's 0.30–0.83.
+  3. Did not hold: QR-DQN varied more across seeds than DQN in most groups, for example band
+     error 0.32 ± 0.21 against 0.20 ± 0.03 for A at 0.5%.
+- **Comparison with SAC and PPO** (three seeds, same evaluation paths): initial inaction at 0.1% /
+  0.5% / 1% was 0 / 64 / 85% for SAC and 11 / 5 / 0% for PPO, against 11 / 1 / 84% for DQN with B.
+  Benchmark-minus-agent growth was 14 / 22 / 5 bp for SAC and 5 / 44 / 5 bp for PPO, against
+  38 / 24 / −9 bp for DQN with B.
+- **Conclusion:** DQN with an explicit "no trade" action learns the band near it (near-band error
+  6–7 pp at 0.5% and 1%) and matches SAC's inaction and growth at 1%, but not its widening at
+  0.5%. QR-DQN with default exploration was worse and less stable than DQN on every measure. None
+  of the three predictions held as stated.
