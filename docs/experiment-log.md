@@ -583,3 +583,58 @@ growth gaps are measured in basis points of log growth over the episode.
   root law can't be read from these edges. Buying from cash costs now and pays back over the
   rest of the episode, so the lower edge depends on the critic's long-horizon estimate; this
   explanation has not been checked.
+
+### 2026-12-06_band_cloning
+
+- **Commit:** pending. **Pull request:** pending.
+- **Goal:** Find out whether the 32x32 actor that PPO uses can represent the exact band policy
+  at all, separating the network's capacity from what reinforcement learning manages to learn.
+- **Configuration:** No reinforcement learning. The actor of `build_model` (same architecture,
+  activation, and action rescaling) is fit by regression to the exact policy of `solve_band`:
+  the current fraction clipped to the band of its step. Each iteration draws 4,096 new states,
+  with the fraction uniform in [0, 2] and the step uniform in 0 to 119, and takes one Adam step
+  (learning rate 1e-3) on the squared error of the target fraction; only the mean is trained.
+  Stopping rule, fixed before the run: every 250 iterations the squared error on a fixed sample
+  of 16,384 states is measured, and training stops once it has not dropped by 1% from its best
+  value in 10 evaluations in a row, or after 15,000 iterations. The cap is a fixed budget,
+  chosen after a smoke run (0.5%, 32x32, seed 11) in which the band error was flat from about
+  12,000 iterations while the validation error was still falling slowly, so runs are expected
+  to stop at the cap. `MONTHLY_TEN_YEARS`; costs
+  0.1%, 0.25%, 0.5%, and 1%; widths 32x32, 64x64, and 128x128; seeds 11, 22, and 33; one CPU
+  thread per run. Measures on the grid of `policy_targets`: band error, largest gap, and the
+  mean gap over states within 2 pp of either edge, where the policy has its kinks.
+- **Prediction, written before the run:** with 32x32 the band error stays below 0.005
+  (0.5 pp), and the remaining error sits at the kinks.
+- **Reproduce** with a fresh output directory:
+
+  ```bash
+  uv run python -m tp_final_rl.band_cloning clone --workers 4 --output-dir runs/2026-12-06_band_cloning
+  ```
+
+- **Result:** pending.
+- **Conclusion:** pending.
+
+### 2026-12-06_band_cloning_ppo
+
+- **Commit:** pending. **Pull request:** pending.
+- **Goal:** Find out whether PPO keeps the band when it starts on it, to tell "PPO doesn't find
+  the band" apart from "PPO doesn't keep it".
+- **Configuration:** Cost 0.5%, seeds 11, 22, and 33. The actor starts from the 32x32 network
+  cloned with the same seed in `2026-12-06_band_cloning`; the critic starts untrained. First
+  only the critic trains, with the actor and its noise frozen, in chunks of 19,200 steps, until
+  its squared error on the latest rollout has not dropped by 5% from its best value in 3 chunks
+  in a row, or after 50 chunks; the steps used are saved in each run's `warmup.json`. Then PPO
+  with the settings of `2026-12-05_band_ppo_hpo`, the learning rate falling linearly to zero,
+  for 2M steps. Initial noise 0.286, as in those settings, and 0.05. Band error at 20
+  checkpoints, the first one right after the warm-up, before any PPO update.
+- **Prediction, written before the run:** with noise 0.286 the agent drifts away from the band,
+  and with 0.05 it drifts less. If both stay close, PPO's problem is finding the band, not
+  keeping it.
+- **Reproduce** with a fresh output directory:
+
+  ```bash
+  uv run python -m tp_final_rl.band_cloning continue --clone-dir runs/2026-12-06_band_cloning --settings runs/2026-12-05_band_ppo_hpo/best.json --workers 6 --output-dir runs/2026-12-06_band_cloning_ppo
+  ```
+
+- **Result:** pending.
+- **Conclusion:** pending.

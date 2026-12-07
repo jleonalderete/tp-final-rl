@@ -76,7 +76,11 @@ def training_config(cost: float, control_variate: bool) -> PortfolioConfig:
 
 
 def build_model(
-    config: PortfolioConfig, settings: PpoSettings, seed: int, tensorboard_log: Path | None = None
+    config: PortfolioConfig,
+    settings: PpoSettings,
+    seed: int,
+    tensorboard_log: Path | None = None,
+    hidden_units: int = 32,
 ) -> PPO:
     """Build an undiscounted PPO agent whose actions span the whole target range.
 
@@ -85,6 +89,7 @@ def build_model(
         settings: Searched PPO settings.
         seed: Seed of the networks, the policy noise, and the market.
         tensorboard_log: Directory for PPO's own training curves, if any.
+        hidden_units: Width of each of the two hidden layers of the actor and the critic.
 
     Returns:
         A model that initially targets a 25% risky fraction from every state.
@@ -111,7 +116,7 @@ def build_model(
         vf_coef=0.5,
         max_grad_norm=0.5,
         policy_kwargs={
-            "net_arch": {"pi": [32, 32], "vf": [32, 32]},
+            "net_arch": {"pi": [hidden_units] * 2, "vf": [hidden_units] * 2},
             "log_std_init": math.log(settings.initial_std),
         },
         tensorboard_log=str(tensorboard_log) if tensorboard_log is not None else None,
