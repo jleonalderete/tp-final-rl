@@ -621,7 +621,8 @@ growth gaps are measured in basis points of log growth over the episode.
 ### 2026-12-06_td3_cost_comparison
 
 - **Commit:** `fc92ba9`, clean at launch.
-- **Pull request:** stacked on [#5](https://github.com/jleonalderete/tp-final-rl/pull/5).
+- **Pull request:** [#9](https://github.com/jleonalderete/tp-final-rl/pull/9), stacked on
+  [#5](https://github.com/jleonalderete/tp-final-rl/pull/5).
 - **Goal:** Test whether a deterministic policy learns the no-trade band better than a
   stochastic one. PPO and SAC optimize a noisy policy that pays a fee for every sampled
   move, which may make it hard to learn to stay still. TD3 learns a deterministic policy
