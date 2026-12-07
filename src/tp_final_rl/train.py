@@ -13,8 +13,9 @@ import numpy as np
 import torch
 from gymnasium import Env, Wrapper
 from gymnasium.wrappers import RescaleAction, TransformReward
-from stable_baselines3 import PPO, SAC
+from stable_baselines3 import PPO, SAC, TD3
 from stable_baselines3.common.callbacks import BaseCallback
+from stable_baselines3.common.noise import ActionNoise
 from torch.utils.tensorboard import SummaryWriter
 
 from tp_final_rl.diagnostics import PairedUpdates
@@ -27,6 +28,12 @@ _EVALUATION_SEED = 20_261_202
 _TEST_SEED = 20_261_203
 _SAC_REWARD_SCALE = 1_000
 _SAC_ENTROPY_COEFFICIENT = 0.001
+_INITIAL_TARGET_PP = 50
+# TD3 noise in percentage points of risky fraction, converted to action units when building.
+_TD3_EXPLORATION_NOISE_PP = 10
+_TD3_TARGET_NOISE_PP = 2
+_TD3_TARGET_NOISE_CLIP_PP = 5
+_TD3_POLICY_DELAY = 2
 
 
 type RewardMode = Literal["single", "antithetic", "independent"]
@@ -142,6 +149,91 @@ def _build_sac(
         mean.bias.fill_(math.atanh(-0.5))
         log_std.weight.zero_()
         log_std.bias.fill_(math.log(0.35))
+    return model
+
+
+class _GaussianActionNoise(ActionNoise):
+    """Independent zero-mean Gaussian exploration noise from a seeded generator."""
+
+    def __init__(self, std: float, rng: np.random.Generator) -> None:
+        super().__init__()
+        self.std = std
+        self.rng = rng
+
+    def __call__(self) -> FloatArray:
+        """Draw one noise vector for the single action dimension."""
+        return self.rng.normal(0.0, self.std, size=1)
+
+
+def _fraction_points_to_action(points: float, max_risky_fraction: float) -> float:
+    """Convert a distance in risky-fraction points to normalized action units.
+
+    ``RescaleAction`` maps the action range ``[-1, 1]`` linearly onto target fractions
+    ``[0, max_risky_fraction]``, so one action unit spans ``max_risky_fraction / 2``.
+
+    Args:
+        points: Distance in percentage points of risky fraction (10 means 0.10).
+        max_risky_fraction: Largest target fraction of the environment.
+
+    Returns:
+        The same distance in normalized action units.
+    """
+    return points / 100 / (max_risky_fraction / 2)
+
+
+def _build_td3(
+    env: Env[FloatArray, FloatArray],
+    seed: int,
+    tensorboard_log: Path,
+    *,
+    max_risky_fraction: float,
+) -> TD3:
+    """Build TD3 with SAC's shared settings and noise fixed in risky-fraction points.
+
+    Exploration adds Gaussian noise with a 10-point standard deviation to the
+    deterministic target. Target smoothing uses 2 points clipped at 5, well below the
+    library default of 0.2 action units, which at 200% leverage is 20 points and wider
+    than the no-trade bands under study.
+
+    Args:
+        env: Training environment with actions normalized to ``[-1, 1]``.
+        seed: Seed for the networks, the replay sampling, and the exploration noise.
+        tensorboard_log: Directory for the training curves.
+        max_risky_fraction: Largest target fraction, used to convert noise to action units.
+
+    Returns:
+        A TD3 model whose deterministic actor targets 50% risky in every state.
+    """
+    action_noise = _GaussianActionNoise(
+        _fraction_points_to_action(_TD3_EXPLORATION_NOISE_PP, max_risky_fraction),
+        np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(2,))),
+    )
+    model = TD3(
+        "MlpPolicy",
+        TransformReward(env, lambda reward: float(reward) * _SAC_REWARD_SCALE),
+        device="cpu",
+        seed=seed,
+        learning_rate=3e-4,
+        gamma=1.0,
+        learning_starts=1_000,
+        batch_size=100,
+        action_noise=action_noise,
+        policy_delay=_TD3_POLICY_DELAY,
+        target_policy_noise=_fraction_points_to_action(_TD3_TARGET_NOISE_PP, max_risky_fraction),
+        target_noise_clip=_fraction_points_to_action(_TD3_TARGET_NOISE_CLIP_PP, max_risky_fraction),
+        policy_kwargs={"net_arch": [32, 32]},
+        tensorboard_log=str(tensorboard_log),
+    )
+    output = model.actor.mu[-2]
+    assert isinstance(output, torch.nn.Linear)
+    assert output.bias is not None
+    initial_action = _fraction_points_to_action(_INITIAL_TARGET_PP, max_risky_fraction) - 1
+    with torch.no_grad():
+        # The output layer feeds a tanh, so a constant pre-activation gives a constant target.
+        output.weight.zero_()
+        output.bias.fill_(math.atanh(initial_action))
+    # TD3 copies the actor into its target network at construction; copy the new start too.
+    model.actor_target.load_state_dict(model.actor.state_dict())
     return model
 
 

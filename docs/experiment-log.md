@@ -803,3 +803,101 @@ growth gaps are measured in basis points of log growth over the episode.
   the final price, as `(a - 0.5) * sigma * W_T`. Their z-score is therefore close to
   `1000 * |a - 0.5|` at this sample size. This curve is the reference against which the trained
   agents' allocations are measured.
+
+### 2026-12-06_td3_cost_comparison
+
+- **Commit:** `fc92ba9`, clean at launch.
+- **Pull request:** [#9](https://github.com/jleonalderete/tp-final-rl/pull/9), stacked on
+  [#5](https://github.com/jleonalderete/tp-final-rl/pull/5).
+- **Goal:** Test whether a deterministic policy learns the no-trade band better than a
+  stochastic one. PPO and SAC optimize a noisy policy that pays a fee for every sampled
+  move, which may make it hard to learn to stay still. TD3 learns a deterministic policy
+  and explores with noise added outside it.
+- **Configuration:** The environment, seeds, decision budget, control variate, randomized
+  initial fractions and 512 test paths of `2026-12-05_sac_cost_overnight`. Costs of 0.1%,
+  0.5% and 1% per side, plus 0% as a control against Merton's 50%. Seeds 11, 22 and 33, so
+  12 runs of 500,000 decisions. TD3 copies every setting it shares with SAC: two 32-unit
+  hidden layers, undiscounted returns, the training reward multiplier of 1,000, batches of
+  100, 1,000 warm-up decisions, learning rate 0.0003, and a deterministic initial target
+  of 50%. Its own parameters were fixed before the sweep, in points of risky fraction:
+  Gaussian exploration noise with a standard deviation of 10 points, target smoothing
+  noise of 2 points clipped at 5, and the default actor delay of 2. One action unit spans
+  100 points at the 200% cap, so the library receives 0.1, 0.02 and 0.05. Its default
+  smoothing of 0.2 units would be 20 points, wider than the 7 to 18 point initial bands.
+- **Evaluation:** The grid, inaction threshold, benchmark band and metrics of the SAC and
+  PPO cost runs, unchanged. At 0% the benchmark band collapses to 50%, so the target
+  error near the band is the error against Merton.
+- **Predictions, recorded before the sweep:**
+  1. If the hypothesis holds, TD3 matches or beats SAC on initial inaction inside the band
+     at all three costs, and clearly beats PPO.
+  2. Without costs, TD3 lands close to SAC, around 1 pp of allocation error.
+  3. If TD3 behaves like PPO, the hypothesis is rejected and SAC's advantage comes from
+     something else.
+- **Limitations:** Three seeds per configuration and no hyperparameter search. TD3 and
+  SAC differ in more than the policy type (entropy bonus, target smoothing, actor delay),
+  so the result can support or weaken the hypothesis but not prove it. The SAC reference
+  for prediction 2 comes from the daily cost-free runs, not from this monthly setting.
+- **Reproduce** in a fresh output directory:
+
+  ```bash
+  for cost in 0 0.001 0.005 0.01; do
+      for seed in 11 22 33; do
+          bp=$(python -c "print(round($cost * 10000))")
+          uv run --locked python -m tp_final_rl.train_costs --algorithm td3 --cost "$cost" --seed "$seed" --steps 500000 --output-dir "runs/2026-12-06_td3_cost_comparison/cost_${bp}bp_seed_$seed" &
+      done
+  done
+  wait
+  ```
+
+- **Results:** All 12 runs completed 500,000 decisions and the 512-path test, in 25
+  minutes of wall time on 12 single-thread processes. Inaction and target error are at the
+  first decision, on the grid. Growth gaps are in basis points of ten-year log growth,
+  benchmark minus agent, and the interval is the mean half-width of the per-seed paired
+  95% intervals. Turnover and fees are per path; fees are in basis points of initial
+  wealth. SAC and PPO values come from the entries above; their runs recorded no
+  intervals, turnover or fees, and PPO recorded no target error.
+
+  | Cost per side | Initial inaction PPO / SAC / TD3 | Target MAE near band SAC / TD3 (pp) | Benchmark minus PPO / SAC / TD3 (bp) | TD3 95% half-width (bp) | TD3 / band turnover | TD3 / band fees (bp) |
+  | ------------: | -------------------------------: | ----------------------------------: | -----------------------------------: | ----------------------: | ------------------: | -------------------: |
+  |          0.1% |              11.1% / 0.0% / 2.2% |                         6.35 / 8.09 |                 4.67 / 14.17 / 53.80 |                   53.62 |       1.784 / 0.858 |         19.98 / 9.00 |
+  |          0.5% |              4.6% / 64.4% / 100% |                         4.65 / 6.52 |                43.77 / 21.52 / -8.20 |                   39.59 |       0.777 / 0.711 |        41.71 / 36.87 |
+  |            1% |             0.0% / 84.7% / 74.8% |                         3.42 / 6.01 |                   5.01 / 5.42 / 9.11 |                   39.52 |       0.817 / 0.657 |        88.03 / 68.10 |
+
+  TD3 per seed (11, 22, 33):
+
+  | Cost per side |   Initial inaction | Target MAE near band (pp) | Benchmark minus TD3 (bp, paired 95% interval) |           Turnover |           Fees (bp) |
+  | ------------: | -----------------: | ------------------------: | :-------------------------------------------- | -----------------: | ------------------: |
+  |            0% |          — / — / — |        3.64 / 7.48 / 4.23 | 3.4 ± 37.4 / -3.2 ± 39.4 / -2.1 ± 35.3        | 1.99 / 2.02 / 2.13 |           0 / 0 / 0 |
+  |          0.1% |       6.7 / 0 / 0% |       3.67 / 3.42 / 17.17 | 13.0 ± 25.2 / 21.8 ± 33.1 / 126.6 ± 102.5     | 1.94 / 1.68 / 1.73 |  21.5 / 18.6 / 19.9 |
+  |          0.5% |   100 / 100 / 100% |        6.26 / 6.87 / 6.43 | -7.6 ± 39.4 / -16.1 ± 42.4 / -1.0 ± 37.0      | 0.83 / 0.76 / 0.74 |  45.3 / 41.2 / 38.7 |
+  |            1% | 86.5 / 100 / 37.8% |        6.38 / 6.35 / 5.30 | -2.7 ± 38.9 / -9.7 ± 39.5 / 39.7 ± 40.2       | 0.80 / 0.67 / 0.99 | 86.3 / 71.7 / 106.2 |
+
+- **Without costs:** The benchmark band collapses to 50%, so the target error near it is
+  the error against Merton: 5.12 pp at the first decision (3.64, 7.48, 4.23 by seed) and
+  6.95 pp averaged over all 120 decisions on fractions from 30% to 70%. Mean log growth
+  matched the benchmark within 1 bp, with every interval including zero.
+- **Band shape:** At the first decision, TD3's widest approximate-inaction region
+  intersecting the benchmark band averaged 0.3, 26.5 and 23.8 pp as costs rose, against
+  benchmark widths of 7.4, 14 and 18.1 pp. At 0.5% and 1% the region covers the band but
+  is wider and shifted up (for example 42%–70.5% for seed 22 at 0.5%), so full inaction
+  inside the band partly reflects a policy that also holds where it should trade. At the
+  last decision, inaction inside the much wider benchmark band was 2.2%, 15.9% and 18.0%.
+- **Predictions:**
+  1. Partly met. TD3 beat SAC on initial inaction at 0.1% (2.2% against 0.0%, both near
+     zero) and 0.5% (100% against 64.4%), but not at 1% (74.8% against 84.7%; seed 33 held
+     at only 37.8%). It clearly beat PPO at 0.5% and 1%, not at 0.1% (2.2% against 11.1%).
+  2. Not met. The error against Merton was 5 to 7 pp, not about 1 pp. The SAC reference
+     came from daily cost-free runs, so this comparison is loose.
+  3. Not met. TD3 did not behave like PPO: at 0.5% and 1% it held inside the band in at
+     least 75% of grid points on average, where PPO held in 5% or less.
+- **Interpretation:** The results support the hypothesis at the two higher costs: the
+  deterministic policy learned to stay still at least as often as SAC and far more than
+  PPO. They do not prove it, because TD3 and SAC also differ in the entropy bonus, target
+  smoothing and actor delay, and there are three seeds per cost. TD3's inaction regions
+  are wider than the benchmark and its targets are less precise near the band (6 to 8 pp
+  against SAC's 3.4 to 6.4), and at 0.1% it neither held nor grew as well (seed 33 lost
+  127 bp to the benchmark). Except for that seed and seed 33 at 1%, every paired
+  interval against the benchmark included zero.
+- **Artifacts:** `results.csv` and `results.txt` in the run directory hold the per-seed and
+  mean metrics; each run directory holds `config.json`, `eval.csv`, `test.csv`,
+  `policy_grid.csv`, TensorBoard logs and `model.zip`.
