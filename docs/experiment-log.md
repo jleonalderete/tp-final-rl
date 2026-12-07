@@ -28,7 +28,7 @@ Template:
 ### 2026-12-06_fixed_fraction_sweep
 
 - **Author:** Project team.
-- **Commit:** `6da6cd4` (PR pending).
+- **Commit:** `6da6cd4` ([PR #8](https://github.com/jleonalderete/tp-final-rl/pull/8)).
 - **Goal:** Measure by simulation the mean annual log growth of holding a fixed risky fraction,
   leveraged ones included, with enough sample to separate Merton's 50% from its neighbors.
 - **Configuration:** Default market without costs: `mu = 0.04`, `r = 0.02`, `sigma = 0.20`,
