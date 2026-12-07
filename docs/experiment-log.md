@@ -906,7 +906,7 @@ growth gaps are measured in basis points of log growth over the episode.
 
 - **Author:** Joaquín León Alderete, run by Claude Code.
 - **Commit:** `58ba751`, clean at launch; `aggregate` from `e331c40`, which only adds
-  provisional summaries of unfinished runs. Pull request: to be linked.
+  provisional summaries of unfinished runs. Pull request: [#11](https://github.com/jleonalderete/tp-final-rl/pull/11).
 - **Goal:** Does a value-based agent with "no trade" as an explicit action learn the no-trade
   band better than SAC and PPO with a continuous action?
 - **Configuration:** `MONTHLY_TEN_YEARS` (monthly steps, 120 decisions, fraction up to 200%,
