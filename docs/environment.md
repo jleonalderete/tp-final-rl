@@ -275,3 +275,7 @@ for step in range(config.horizon):
 print(info["wealth"], math.fsum(rewards), band.value(0, 0.0))
 env.close()
 ```
+
+The [benchmark command](../README.md#reproduce-the-cost-free-benchmark) compares fixed policies
+on shared cost-free trajectories. The
+[experiment log](experiment-log.md#2026-12-02_merton_baseline) records its first run.

@@ -1,16 +1,354 @@
 \section{Desarrollo}
 \label{sec:desarrollo}
 
-% Historia cronológica del trabajo: decisiones, dead ends, problemas de implementación,
-% barrido de hiperparámetros y limitaciones del algoritmo en este ambiente.
-% Cada resultado citado tiene que poder rastrearse a una entrada de docs/experiment-log.md
-% (corrida y commit).
+% Unas cinco páginas y media en total. Orden cronológico, con los caminos que no funcionaron.
+% Para cada experimento respondé tres cosas: qué queríamos saber, qué esperábamos y qué salió.
+% Las tablas ya tienen los números de docs/experiment-log.md.
+% Al citar una corrida en el texto, usá \corrida{nombre} y el commit.
+% Los recuadros de "Figura pendiente" se reemplazan por la figura o se borran.
+% Si falta espacio, las tablas marcadas como prescindibles se cambian por una oración.
 
 \subsection{Validación sin costos}
 \label{sec:validacion}
 
+% --- 1. Línea de base sin aprendizaje (un tercio de página, con la figura) ---
+% [Párrafo] Antes de entrenar nada comparamos políticas de fracción constante.
+% - Qué hicimos: 41 fracciones entre 0% y 100% sobre las mismas 10 mil trayectorias de un año.
+% - Qué salió: 50% le gana claro a los extremos (66.15 pb sobre 0%, intervalo [46.74, 85.56];
+%   33.80 pb sobre 100%, intervalo [14.38, 53.21]) y no se distingue de sus vecinos (0.93 pb
+%   sobre 47.5%, intervalo [-0.04, 1.90]).
+% - La brecha teórica entre fracciones vecinas es 0.125 pb y el semiancho del intervalo es
+%   0.97 pb: harían falta unos 603 mil episodios para verla.
+% - Qué decidimos a partir de esto: medir al agente por su acción (distancia a 50% en puntos
+%   porcentuales, con tolerancia de 5 pp) y no por el retorno.
+% Fuente: 2026-12-02_merton_baseline, commit 547a6b9.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.7\linewidth]{merton_baseline}
+  % Revisá que el epígrafe describa lo que se ve: ejes, intervalos y la marca de la fracción de
+  % Merton.
+  \caption{Crecimiento logarítmico anual medio de políticas de fracción constante sobre
+    10\,000 trayectorias compartidas.}
+  \label{fig:merton-baseline}
+\end{figure}
+
+% --- 2. Primer PPO (un cuarto de página) ---
+% [Párrafo] Por qué PPO y con qué configuración.
+% - PPO de Stable-Baselines3 \citep{schulman2017,raffin2021} en CPU; actor y crítico con dos
+%   capas de 32 unidades; gamma = 1, lambda de GAE 0.95, tasa de aprendizaje 3e-4, rollouts de
+%   1000 decisiones, minibatches de 100, 10 épocas, clip 0.2, sin bonus de entropía y desvío
+%   inicial 0.35.
+% - La política arranca en 25% a propósito, lejos del óptimo, para que llegar a 50% requiera
+%   aprender.
+% - Se evalúa la acción determinística (la media) sobre trayectorias que no se usan para
+%   entrenar.
+% - Pregunta: ¿por qué PPO y no otro? Las opciones que consideramos están en
+%   docs/course/project-map.md.
+% [Una oración] La primera corrida se alejó del óptimo, de 25% a 15.36%.
+% No repitas acá el diagnóstico: alcanza con remitir a la Sección 4.
+
+% --- 3. Del problema de un día al de un año (media página) ---
+% [Párrafo] Con shocks opuestos el problema de un día quedó resuelto; el de un año, no.
+% - Un año con shocks opuestos: error medio de 9.89 pp y ninguna semilla dentro de 5 pp.
+%   Fuente: 2026-12-05_annual_shock_comparison, commit 7ebeb81.
+% - Lo que motivó el paso siguiente: con la fracción fija en 40%, las políticas cambiaban su
+%   acción según el tiempo restante, y sin costos la política óptima no depende del tiempo.
+% - Cambio: el actor deja de ver el tiempo y el crítico lo sigue viendo. Error de 7.48 pp;
+%   cumplen 2 de 3 semillas (0.21 y 4.49 pp) y la 11 queda en 32% (17.73 pp).
+%   Fuente: 2026-12-05_annual_actor_time, commit 8c024e1.
+% - Pregunta: ¿por qué el crítico necesita el tiempo y el actor no? Pista: el valor es lo que
+%   falta crecer hasta el final, y la mejor acción es la misma todos los días.
+% [Párrafo] Un mercado con más señal.
+% - Con mu = 0.10 y sigma = 0.40 el óptimo sigue en 50% y la ventaja de 50% sobre 25% pasa de
+%   12.50 a 49.99 pb por año.
+% - Error de 4.01 pp; cumplen 2 de 3 semillas. Ahora falla la 33 (7.42 pp) y entra la 11
+%   (3.92 pp).
+% - Qué concluimos: más señal ayuda en promedio, pero el resultado sigue dependiendo de la
+%   semilla.
+%   Fuente: 2026-12-05_annual_stronger_signal, commit 0813625.
+
+% --- 4. SAC (media página; lo escribe Santino) ---
+% [Párrafo] Por qué probamos SAC \citep{haarnoja2018} y cómo se configuró.
+% - Mismo mercado, shocks opuestos, política inicial en 25% y 500 mil decisiones por semilla.
+% - Recompensa de entrenamiento multiplicada por 1000 y coeficiente de entropía fijo en 0.001
+%   en esas unidades; 1000 decisiones de calentamiento, batches de 100 y dos capas de 32.
+%   En el problema anual el actor no ve el tiempo y los dos críticos sí.
+% - Resultado: las 6 corridas cumplen el criterio. Un día: 51.09%, 50.11% y 51.27%.
+%   Un año: 51.97%, 50.07% y 51.26%.
+% - Pregunta: ¿por qué creemos que SAC anda mejor acá? Separá lo que medimos de lo que
+%   suponemos.
+% - Límite a reconocer: se igualó la cantidad de decisiones de mercado, no la de
+%   actualizaciones de gradiente.
+% Fuente: 2026-12-05_sac_comparison, commit 7dccb4a.
+
+\begin{table}[t]
+  \centering
+  \caption{Error absoluto medio de la fracción objetivo respecto de $\pi^* = 0.5$, en puntos
+    porcentuales, promediado sobre las semillas 11, 22 y 33 tras 500\,000 decisiones.
+    Entre paréntesis, cuántas semillas quedan dentro de la tolerancia de 5 pp.
+    En el problema de un año el actor de SAC no observa el tiempo restante.}
+  \label{tab:sin-costos}
+  \begin{tabular}{llrr}
+    \toprule
+    Algoritmo & Recompensa de entrenamiento & Un día & Un año \\
+    \midrule
+    PPO & un shock & 26.48 (0/3) & 28.63 (0/3) \\
+    PPO & dos shocks independientes & 25.43 (0/3) & 31.23 (0/3) \\
+    PPO & dos shocks opuestos & 2.53 (3/3) & 9.89 (0/3) \\
+    PPO & opuestos, actor sin tiempo & -- & 7.48 (2/3) \\
+    PPO & ídem, con $\mu = 0.10$ y $\sigma = 0.40$ & -- & 4.01 (2/3) \\
+    SAC & dos shocks opuestos & 0.82 (3/3) & 1.11 (3/3) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \fbox{\parbox[c][4cm][c]{0.8\linewidth}{\centering
+    Figura pendiente: fracción riesgosa de la política determinística contra pasos de
+    entrenamiento en el problema de un año, con las tres semillas de PPO con un shock, PPO con
+    shocks opuestos y SAC, y una línea en 50\%.
+    Los datos están en el \texttt{metrics.csv} de cada semilla.}}
+  \caption{Completar.}
+  \label{fig:curvas-sin-costos}
+\end{figure}
+
+% La figura de arriba responde lo que nos marcaron en el TP2: que la curva llegue al óptimo y se
+% quede ahí, con al menos 3 semillas y una línea de referencia.
+
 \subsection{Costos de transacción proporcionales}
 \label{sec:costos}
 
+% --- 1. La vara: la banda exacta por programación dinámica (media página, con la tabla) ---
+% [Párrafo] Con costos no hay fórmula cerrada, así que resolvimos el mismo problema discreto de
+% forma exacta.
+% - Cómo: de atrás para adelante, para cada paso se calcula el valor esperado de terminar la
+%   operación en cada fracción. El mejor objetivo de compra y el mejor de venta no dependen de
+%   dónde está la cartera, y son los dos bordes de la banda.
+% - Detalles: grilla de 2001 fracciones objetivo, esperanza por cuadratura de Gauss-Hermite con
+%   41 nodos, bordes con resolución de 0.001; los diez años se resuelven en centésimas de
+%   segundo.
+% - Está escrito sin usar el código del ambiente, para que cada uno sirva de control del otro.
+%   Jugando la banda exacta en el ambiente con c = 1% desde x_0 = 0.5, 20 mil episodios dan un
+%   crecimiento logarítmico medio de 0.24848 contra el 0.24852 exacto.
+% - El dato que explica lo difícil que es aprender los bordes: en diez años la banda le gana
+%   por 0.0121 a rebalancear a 50% todos los meses, y por solo 0.0006 a no operar nunca.
+% - Pregunta del oral: si el modelo es conocido, ¿por qué no planificar? Esto es planificar;
+%   lo usamos como referencia y no como agente.
+% Fuente: docs/environment.md y el commit 1dc4fe1 (pull request 3).
+
+\begin{table}[t]
+  \centering
+  \caption{Banda exacta al inicio del episodio en la configuración con costos, y ancho que
+    predice la aproximación asintótica de la ecuación~\eqref{eq:raiz-cubica}.}
+  \label{tab:banda-exacta}
+  \begin{tabular}{lccc}
+    \toprule
+    Costo por lado & Banda exacta & Ancho exacto & Ancho asintótico \\
+    \midrule
+    0.1\% & $[0.463,\ 0.537]$ & 0.074 & 0.091 \\
+    0.25\% & $[0.447,\ 0.553]$ & 0.106 & 0.123 \\
+    0.5\% & $[0.430,\ 0.570]$ & 0.140 & 0.155 \\
+    1\% & $[0.410,\ 0.591]$ & 0.181 & 0.196 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% --- 2. Referencia basada en modelo (un cuarto de página) ---
+% [Párrafo] ¿Cuántos datos hacen falta en el mejor de los casos?
+% - El agente estima mu y sigma por máxima verosimilitud con N retornos mensuales, resuelve la
+%   banda del mercado estimado por programación dinámica y la sigue en el mercado verdadero.
+%   200 repeticiones por cada N, con c = 0.5%.
+% - Los errores caen como 1 sobre raíz de N, que es la velocidad a la que se aprende la deriva.
+%   El ancho sale bien desde el principio porque la volatilidad se aprende rápido; lo que cuesta
+%   es dónde centrar la banda.
+% - Ubicar la banda a 5 pp pide unos 120 mil pasos mensuales: diez mil años de datos.
+% - Para qué sirve: es el piso de datos para cualquier agente que solo vea retornos.
+%   Aclará que la variable de control usa el shock del simulador, así que PPO con ella no está
+%   atado a ese piso.
+% Fuente: 2026-12-05_learned_model_planning, commit 70e8552.
+
+% Tabla prescindible: se puede cambiar por la oración de los 120 mil pasos.
+\begin{table}[t]
+  \centering
+  \caption{Planificación con un modelo estimado a partir de $N$ retornos mensuales, con
+    $c = 0.5\%$.
+    Errores absolutos medios sobre 200 repeticiones; la pérdida es de crecimiento logarítmico
+    en diez años.}
+  \label{tab:modelo-aprendido}
+  \begin{tabular}{rrrrr}
+    \toprule
+    $N$ & Error de la deriva & Borde inferior & Borde superior & Pérdida media \\
+    \midrule
+    120 & 0.0474 & 0.627 & 0.676 & 0.1291 \\
+    1\,200 & 0.0165 & 0.369 & 0.391 & 0.0418 \\
+    12\,000 & 0.0049 & 0.122 & 0.122 & 0.0044 \\
+    120\,000 & 0.0017 & 0.043 & 0.043 & 0.0005 \\
+    1\,200\,000 & 0.0005 & 0.013 & 0.013 & 0.0000 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% --- 3. PPO con costos (tres cuartos de página) ---
+% [Párrafo] Cómo se entrena y cómo se mide.
+% - Ambiente mensual de diez años, 8 ambientes en paralelo, fracción inicial aleatoria y
+%   política inicial en 25%.
+% - Variable de control: a cada recompensa se le resta a_t * sigma * sqrt(dt) * z_t, que tiene
+%   media cero y no cambia la política óptima. Con a = 0.5 y pasos mensuales baja el desvío de
+%   la recompensa más de veinte veces. Es la misma idea que los shocks opuestos de la Sección 4.
+% - Métrica, el error de banda: diferencia absoluta media entre el objetivo de la política
+%   determinística y el de la banda exacta, sobre 81 fracciones en [0, 2] y 18 momentos del
+%   episodio. Está en unidades de fracción: 0.05 son 5 pp. Una política sin entrenar da 0.29.
+% [Párrafo] Búsqueda de hiperparámetros con Optuna \citep{akiba2019}.
+% - Con c = 0.5%, 1 millón de pasos por prueba y 24 procesos durante 90 minutos: 1692 pruebas,
+%   381 completas y 1311 podadas.
+% - Se buscó: largo del rollout, tasa de aprendizaje, tamaño de batch, lambda de GAE,
+%   coeficiente de entropía, desvío inicial y si usar la variable de control.
+% - La mejor: error de 0.018, con rollouts de 240, tasa 1.76e-3, batch de 64, lambda 0.889,
+%   entropía 8.3e-6, desvío 0.286 y variable de control. Las diez mejores usan la variable de
+%   control (con ella: mejor 0.018 y mediana 0.084; sin ella: mejor 0.043 y mediana 0.117).
+% - Decilo como es: ese 0.018 es la mejor de muchas pruebas con una semilla cada una, así que
+%   es optimista.
+%   Fuente: 2026-12-05_band_ppo_hpo, commit 70e8552.
+% [Párrafo] El camino que no funcionó: entrenar más con la misma configuración.
+% - 5 costos por 3 semillas y 10 millones de pasos con tasa constante. El agente encuentra la
+%   banda y después la pierde: 10 de 15 corridas saltan en un solo checkpoint de un error menor
+%   a 0.25 a uno de 0.5 o más, entre los 3 y los 9.5 millones de pasos. Terminan con todo en el
+%   activo seguro, sin operar nunca o endeudadas al máximo.
+% - Hipótesis: la tasa de aprendizaje elegida para 1 millón de pasos es demasiado grande para
+%   una corrida diez veces más larga.
+% - Prueba: bajar la tasa linealmente hasta cero, con 5 millones de pasos. Los colapsos tardíos
+%   desaparecen y todas las corridas hasta c = 0.25% terminan a menos de 10 pp de la exacta.
+%   Con c = 1%, 2 de 3 corridas fallan temprano.
+% - Si querés, enganchalo con el TP2: ahí nos quedamos con el mejor checkpoint de DQN y nos
+%   marcaron que la curva tenía que llegar y quedarse.
+%   Fuentes: 2026-12-06_band_ppo_costs, commit 70e8552;
+%   2026-12-06_band_ppo_costs_lr_decay, commit 2983aba.
+
+\begin{table}[t]
+  \centering
+  \caption{Error de banda final de PPO para las semillas 11 / 22 / 33, con tasa de aprendizaje
+    constante durante 10 millones de pasos y decreciente durante 5 millones.
+    Una política sin entrenar da 0.29.}
+  \label{tab:ppo-costos}
+  \begin{tabular}{lcc}
+    \toprule
+    Costo por lado & Tasa constante & Tasa decreciente \\
+    \midrule
+    0 & 0.500 / 0.061 / 0.054 & 0.041 / 0.030 / 0.084 \\
+    0.1\% & 0.483 / 0.605 / 0.140 & 0.058 / 0.023 / 0.066 \\
+    0.25\% & 0.616 / 0.652 / 0.526 & 0.059 / 0.038 / 0.092 \\
+    0.5\% & 0.073 / 0.175 / 0.212 & 0.105 / 0.269 / 0.123 \\
+    1\% & 0.255 / 1.450 / 0.459 & 0.550 / 0.461 / 0.100 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% --- 4. SAC y PPO con el mismo presupuesto (media página; lo escribe Santino) ---
+% [Párrafo] Qué se comparó y cómo.
+% - 500 mil decisiones mensuales por corrida, semillas 11, 22 y 33, costos de 0.1%, 0.5% y 1%.
+%   Los dos observan la fracción y el tiempo y entrenan con la variable de control.
+% - Evaluación con retornos reales sobre 512 trayectorias compartidas, contra la banda exacta,
+%   comprar y mantener, y rebalancear a 50% todos los meses.
+% - Inacción aproximada: el objetivo difiere de la fracción actual en 0.5 pp o menos.
+% - Este PPO no es el de la parte anterior: usa rollouts de 1000 y no tiene hiperparámetros
+%   buscados. Decilo para que no se mezclen.
+% [Párrafo] Qué salió.
+% - SAC deja de operar dentro de la banda cada vez más a medida que sube el costo; PPO no.
+% - Con c = 1% los dos quedan a unos 5 pb de la referencia en diez años, con políticas muy
+%   distintas. Es la misma lección de la línea de base: el objetivo es plano y el retorno no
+%   distingue políticas.
+% - SAC le gana a rebalancear siempre a 50% por 31.68 pb con c = 0.5% y por 121.52 pb con
+%   c = 1%, y pierde por 9.76 pb con c = 0.1%.
+% - 8 de los 9 intervalos de 95% contra la referencia incluyen el cero.
+% Fuentes: 2026-12-05_sac_cost_overnight, commit 5130545;
+% 2026-12-06_ppo_cost_comparison, commit a768a6a.
+
+\begin{table}[t]
+  \centering
+  \caption{SAC y PPO con 500\,000 decisiones mensuales, promedio de tres semillas.
+    La región de inacción es el intervalo más ancho donde el agente casi no opera, al inicio
+    del episodio.
+    La última columna doble es el crecimiento logarítmico en diez años de la banda exacta
+    menos el del agente.}
+  \label{tab:sac-ppo-costos}
+  \begin{tabular}{lrrrrrrr}
+    \toprule
+    & \multicolumn{3}{c}{Ancho (pp)} & \multicolumn{2}{c}{Inacción en la banda}
+      & \multicolumn{2}{c}{Brecha (pb)} \\
+    \cmidrule(lr){2-4} \cmidrule(lr){5-6} \cmidrule(lr){7-8}
+    Costo por lado & Exacto & SAC & PPO & SAC & PPO & SAC & PPO \\
+    \midrule
+    0.1\% & 7.4 & 0.0 & 0.5 & 0.0\% & 11.1\% & 14.17 & 4.67 \\
+    0.5\% & 14.0 & 9.5 & 0.5 & 64.4\% & 4.6\% & 21.52 & 43.77 \\
+    1\% & 18.1 & 18.3 & 0.0 & 84.7\% & 0.0\% & 5.42 & 5.01 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
 \subsection{Ancho de la banda en función del costo}
 \label{sec:ancho-banda}
+
+% Tres cuartos de página. Es la respuesta al objetivo 3: contestala de frente.
+
+% [Párrafo 1] Qué dice la solución exacta (Tabla de la banda exacta).
+% - El ancho pasa de 0.074 a 0.181 cuando el costo se multiplica por diez: 2.45 veces, contra
+%   las 2.15 de la ley de raíz cúbica.
+% - La banda exacta es algo más angosta que la asintótica, que supone tiempo continuo y
+%   horizonte infinito.
+% - Dato calculado para este esqueleto y que no está en el registro: la pendiente en escala
+%   log-log del semiancho exacto contra el costo da 0.39 con los cuatro costos, contra 1/3.
+%   Rehacelo antes de usarlo.
+
+% [Párrafo 2] Qué aprendió PPO (tabla de abajo).
+% - Sin costos las tres corridas apuntan entre 0.47 y 0.58, contra 0.50.
+% - La banda aprendida se ensancha con el costo, pero mucho más rápido que la exacta y sobre
+%   todo del lado de la compra: con c = 0.5% el borde inferior queda en 0.035, 0.178 y 0.340
+%   contra 0.430, y con c = 1% las tres corridas no compran nada partiendo de cero.
+% - La ley de raíz cúbica no se puede leer de estos bordes.
+% - Explicación que tenemos y que no verificamos: comprar desde el activo seguro cuesta hoy y
+%   se recupera durante el resto del episodio, así que el borde inferior depende de la
+%   estimación de largo plazo del crítico. Presentala como hipótesis.
+% Fuente: 2026-12-06_band_ppo_costs_lr_decay, commit 2983aba.
+
+\begin{table}[t]
+  \centering
+  \caption{Bordes de la banda aprendida por PPO con tasa decreciente: objetivo de la política
+    en el primer paso partiendo de $x = 0$ y de $x = 2$.}
+  \label{tab:bordes-ppo}
+  \begin{tabular}{lcccc}
+    \toprule
+    Costo por lado & Banda exacta & Semilla 11 & Semilla 22 & Semilla 33 \\
+    \midrule
+    0 & $[0.500,\ 0.500]$ & $[0.542,\ 0.540]$ & $[0.466,\ 0.467]$ & $[0.579,\ 0.542]$ \\
+    0.1\% & $[0.463,\ 0.537]$ & $[0.322,\ 0.483]$ & $[0.541,\ 0.542]$ & $[0.374,\ 0.653]$ \\
+    0.25\% & $[0.447,\ 0.553]$ & $[0.541,\ 0.600]$ & $[0.443,\ 0.619]$ & $[0.142,\ 0.512]$ \\
+    0.5\% & $[0.430,\ 0.570]$ & $[0.035,\ 0.665]$ & $[0.178,\ 1.004]$ & $[0.340,\ 0.752]$ \\
+    1\% & $[0.410,\ 0.591]$ & $[0.000,\ 0.000]$ & $[0.000,\ 1.593]$ & $[0.000,\ 0.683]$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% [Párrafo 3] Qué aprendió SAC (Tabla de SAC y PPO; lo escribe Santino).
+% - La región de inacción mide 0, 9.5 y 18.3 pp contra 7.4, 14.0 y 18.1 de la exacta: crece con
+%   el costo y con c = 1% el ancho coincide.
+% - Lo que no cierra: con c = 0.1% no hay región de inacción; las regiones pueden estar corridas
+%   respecto de los bordes exactos; con c = 0.5% la inacción dentro de la banda va de 20.7% a
+%   89.7% según la semilla; y en la última decisión del episodio la inacción es baja (2.8%,
+%   9.7% y 25.3%), donde la banda exacta es mucho más ancha.
+
+\begin{figure}[t]
+  \centering
+  \fbox{\parbox[c][4.5cm][c]{0.8\linewidth}{\centering
+    Figura pendiente: un panel por costo con el objetivo de la política contra la fracción
+    actual al inicio del episodio, las tres semillas, la banda exacta y la diagonal de no
+    operar.
+    Los datos de PPO están en el \texttt{policy.npz} de cada corrida.}}
+  \caption{Completar.}
+  \label{fig:banda-aprendida}
+\end{figure}
+
+% [Párrafo 4, 2 o 3 oraciones] La respuesta al objetivo 3, sin suavizarla.
+% Qué parte se cumple (los agentes operan menos y la región crece con el costo), qué parte no
+% (los bordes y la ley de raíz cúbica) y qué creemos que haría falta para cerrarla.
