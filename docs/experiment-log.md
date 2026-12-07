@@ -902,6 +902,95 @@ growth gaps are measured in basis points of log growth over the episode.
   mean metrics; each run directory holds `config.json`, `eval.csv`, `test.csv`,
   `policy_grid.csv`, TensorBoard logs and `model.zip`.
 
+### 2026-12-06_band_cloning
+
+- **Commit:** `173816c`. **Pull request:** [#10](https://github.com/jleonalderete/tp-final-rl/pull/10).
+- **Goal:** Find out whether the 32x32 actor that PPO uses can represent the exact band policy
+  at all, separating the network's capacity from what reinforcement learning manages to learn.
+- **Configuration:** No reinforcement learning. The actor of `build_model` (same architecture,
+  activation, and action rescaling) is fit by regression to the exact policy of `solve_band`:
+  the current fraction clipped to the band of its step. Each iteration draws 4,096 new states,
+  with the fraction uniform in [0, 2] and the step uniform in 0 to 119, and takes one Adam step
+  (learning rate 1e-3) on the squared error of the target fraction; only the mean is trained.
+  Stopping rule, fixed before the run: every 250 iterations the squared error on a fixed sample
+  of 16,384 states is measured, and training stops once it has not dropped by 1% from its best
+  value in 10 evaluations in a row, or after 15,000 iterations. The cap is a fixed budget,
+  chosen after a smoke run (0.5%, 32x32, seed 11) in which the band error was flat from about
+  12,000 iterations while the validation error was still falling slowly, so runs are expected
+  to stop at the cap. `MONTHLY_TEN_YEARS`; costs
+  0.1%, 0.25%, 0.5%, and 1%; widths 32x32, 64x64, and 128x128; seeds 11, 22, and 33; one CPU
+  thread per run. Measures on the grid of `policy_targets`: band error, largest gap, and the
+  mean gap over states within 2 pp of either edge, where the policy has its kinks.
+- **Prediction, written before the run:** with 32x32 the band error stays below 0.005
+  (0.5 pp), and the remaining error sits at the kinks.
+- **Reproduce** with a fresh output directory:
+
+  ```bash
+  uv run python -m tp_final_rl.band_cloning clone --workers 4 --output-dir runs/2026-12-06_band_cloning
+  uv run python -m tp_final_rl.band_cloning clone --hidden-units 32 --workers 12 --output-dir runs/2026-12-06_band_cloning_32x32
+  ```
+
+- **Change of plan:** the full sweep, widest networks first, ran on a loaded machine and would
+  not reach 32x32 before the submission. The twelve 32x32 runs were launched separately from
+  the same commit, into `runs/2026-12-06_band_cloning_32x32`. The full sweep finished later;
+  its twelve 32x32 runs give exactly the same three measures as the separate ones, so the table
+  shows them once.
+- **Result:** Gaps in percentage points, mean ± standard deviation over the three seeds (band
+  error per seed 11 / 22 / 33 in brackets). Every run stopped at the 15,000-iteration cap.
+
+  | Network | Cost  | Band error                       | Largest gap | Near the edges | Seconds |
+  | ------- | ----- | -------------------------------- | ----------- | -------------- | ------- |
+  | 32x32   | 0.1%  | 0.06 ± 0.01 (0.08 / 0.05 / 0.06) | 0.26 ± 0.01 | 0.10 ± 0.01    | 126     |
+  | 32x32   | 0.25% | 0.08 ± 0.02 (0.06 / 0.07 / 0.10) | 1.00 ± 0.04 | 0.52 ± 0.01    | 126     |
+  | 32x32   | 0.5%  | 0.15 ± 0.02 (0.17 / 0.14 / 0.13) | 1.60 ± 0.05 | 0.85 ± 0.02    | 136     |
+  | 32x32   | 1%    | 0.22 ± 0.06 (0.18 / 0.17 / 0.32) | 2.37 ± 0.39 | 0.78 ± 0.09    | 145     |
+  | 64x64   | 0.1%  | 0.06 ± 0.02 (0.05 / 0.04 / 0.09) | 0.30 ± 0.09 | 0.11 ± 0.01    | 184     |
+  | 64x64   | 0.25% | 0.09 ± 0.01 (0.09 / 0.07 / 0.10) | 0.91 ± 0.05 | 0.56 ± 0.01    | 203     |
+  | 64x64   | 0.5%  | 0.30 ± 0.12 (0.13 / 0.42 / 0.36) | 1.60 ± 0.21 | 0.85 ± 0.05    | 160     |
+  | 64x64   | 1%    | 0.19 ± 0.02 (0.20 / 0.20 / 0.16) | 2.19 ± 0.21 | 0.76 ± 0.09    | 134     |
+  | 128x128 | 0.1%  | 0.05 ± 0.03 (0.04 / 0.08 / 0.03) | 0.25 ± 0.02 | 0.10 ± 0.01    | 602     |
+  | 128x128 | 0.25% | 0.11 ± 0.03 (0.16 / 0.09 / 0.09) | 0.98 ± 0.11 | 0.57 ± 0.02    | 597     |
+  | 128x128 | 0.5%  | 0.28 ± 0.21 (0.15 / 0.57 / 0.12) | 1.99 ± 0.44 | 0.84 ± 0.09    | 598     |
+  | 128x128 | 1%    | 0.32 ± 0.08 (0.35 / 0.20 / 0.40) | 2.14 ± 0.05 | 0.66 ± 0.04    | 576     |
+
+  Seconds are per run on one CPU thread while other sweeps loaded the machine, from the
+  separate run for 32x32 (twelve processes) and from the full sweep (four) for the rest.
+
+- **Conclusion:** The prediction holds for 32x32: the band error is below 0.5 pp at every cost
+  and seed (at most 0.32 pp), against 10.5 to 26.9 pp for the final PPO policies at 0.5% in
+  `2026-12-06_band_ppo_costs_lr_decay`, and the gap near the edges is two to seven times the
+  mean gap. The largest gap, up to 2.4 pp, has not been
+  located; that it sits at a kink is likely but unchecked. The 32x32 network can represent the
+  band, so PPO's error comes from the learning signal, not from the architecture. Neither 64x64 nor
+  128x128 is better within the same budget, so the comparison across widths measures the fit within a
+  fixed number of iterations, not pure capacity: wider networks may need more iterations. The
+  regression is the best fit, not what reinforcement learning can reach.
+
+### 2026-12-06_band_cloning_ppo
+
+- **Commit:** `173816c`. **Pull request:** [#10](https://github.com/jleonalderete/tp-final-rl/pull/10). **Not run yet.**
+- **Goal:** Find out whether PPO keeps the band when it starts on it, to tell "PPO doesn't find
+  the band" apart from "PPO doesn't keep it".
+- **Configuration:** Cost 0.5%, seeds 11, 22, and 33. The actor starts from the 32x32 network
+  cloned with the same seed in `2026-12-06_band_cloning`; the critic starts untrained. First
+  only the critic trains, with the actor and its noise frozen, in chunks of 19,200 steps, until
+  its squared error on the latest rollout has not dropped by 5% from its best value in 3 chunks
+  in a row, or after 50 chunks; the steps used are saved in each run's `warmup.json`. Then PPO
+  with the settings of `2026-12-05_band_ppo_hpo`, the learning rate falling linearly to zero,
+  for 2M steps. Initial noise 0.286, as in those settings, and 0.05. Band error at 20
+  checkpoints, the first one right after the warm-up, before any PPO update.
+- **Prediction, written before the run:** with noise 0.286 the agent drifts away from the band,
+  and with 0.05 it drifts less. If both stay close, PPO's problem is finding the band, not
+  keeping it.
+- **Reproduce** with a fresh output directory:
+
+  ```bash
+  uv run python -m tp_final_rl.band_cloning continue --clone-dir runs/2026-12-06_band_cloning --settings runs/2026-12-05_band_ppo_hpo/best.json --workers 6 --output-dir runs/2026-12-06_band_cloning_ppo
+  ```
+
+- **Result:** not run yet.
+- **Conclusion:** not run yet.
+
 ### 2026-12-06_discrete_value_agents
 
 - **Author:** Joaquín León Alderete, run by Claude Code.
