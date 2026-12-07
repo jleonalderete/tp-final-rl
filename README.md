@@ -23,10 +23,10 @@ Assignment: [`docs/assignment.md`](docs/assignment.md).
 
 ## Deadlines
 
-| What                                                   | When               |
-| ------------------------------------------------------ | ------------------ |
-| Report (up to 10 pages), code, and supporting material | Nov 29, 23:59      |
-| 15-minute oral defense                                 | TBD, around Dec 10 |
+| What                                                   | When         |
+| ------------------------------------------------------ | ------------ |
+| Report (up to 10 pages), code, and supporting material | Dec 6, 23:59 |
+| 15-minute oral defense                                 | Dec 14       |
 
 If the submission exceeds the campus size limit, only the report is uploaded, with a Google
 Drive link to the rest (code, runs, videos).
@@ -65,7 +65,7 @@ uv run pre-commit install    # pre-commit and commit-msg hooks, once per clone
 ```bash
 uv run pre-commit run --all-files    # formatting, linting, type checking, and the other hooks
 uv run pytest                        # tests
-uv run tensorboard --logdir runs     # training curves
+uv run tensorboard --logdir runs     # training and evaluation metrics
 tectonic report/main.tex             # builds report/main.pdf
 ```
 
