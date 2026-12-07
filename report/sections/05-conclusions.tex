@@ -1,5 +1,45 @@
 \section{Conclusiones}
 \label{sec:conclusiones}
 
-% Puntos importantes del desarrollo, principales resultados y posibles trabajos futuros.
-% Si hay videos del comportamiento aprendido, el link a Drive puede ir acá.
+% Entre media página y tres cuartos. Sin resultados nuevos: todo lo que aparezca acá ya se
+% mostró antes.
+
+% [Párrafo 1] Respondé los tres objetivos en orden, una o dos oraciones cada uno, con el número
+% que lo respalda.
+% - Objetivo 1: SAC recupera 50% en las 6 corridas (error de 0.82 pp a un día y 1.11 pp a un
+%   año). PPO lo logra en 3 de 3 semillas a un día y en 2 de 3 a un año. Los dos entrenan con
+%   shocks opuestos.
+% - Objetivo 2: los agentes aprenden a no operar en una región, pero no ubican los bordes con
+%   la precisión de la solución exacta. Elegí el número que mejor lo muestre de las tablas de
+%   la Sección 3.2.
+% - Objetivo 3: la región se ensancha con el costo. En SAC el ancho pasa de 0 a 9.5 y 18.3 pp
+%   contra 7.4, 14.0 y 18.1 de la solución exacta. En PPO se ensancha más rápido que la exacta
+%   y la ley de raíz cúbica no se puede leer de sus bordes.
+
+% [Párrafo 2] Qué nos llevamos del desarrollo. Una idea por oración.
+% - El objetivo es casi plano cerca del óptimo, así que el retorno no sirve para saber si la
+%   política es buena: hubo que medir la acción contra la solución conocida.
+% - Lo que destrabó el problema fue sacar el ruido del mercado de la recompensa, primero con
+%   shocks opuestos y después con la variable de control.
+% - Lo que no funcionó y por qué creemos que no funcionó.
+
+% [Párrafo 3] Limitaciones, dichas sin vueltas.
+% - Los shocks opuestos y la variable de control usan el shock del simulador. Con datos reales
+%   no están disponibles.
+% - Tres semillas por configuración.
+% - PPO y SAC se compararon con la misma cantidad de decisiones, no de actualizaciones. Además
+%   hay dos PPO distintos en los experimentos con costos: uno con hiperparámetros buscados con
+%   Optuna y 5 millones de pasos, y otro sin ajustar y con 500 mil.
+% - El error de banda de PPO (entre 0.02 y 0.09 hasta c = 0.25%) es del mismo orden que el
+%   semiancho de la banda exacta (entre 0.04 y 0.09).
+% - La explicación de por qué PPO compra de menos con costos altos no está verificada.
+% - El mercado tiene parámetros fijos: cada agente aprende una sola constante o una sola banda.
+
+% [Párrafo 4] Trabajo futuro, dos o tres ideas concretas.
+% - Una política que reciba (mu, sigma, c) como observación, entrenada con domain randomization.
+% - Verificar la hipótesis del borde inferior mirando el crítico.
+% - Varios activos riesgosos; retornos históricos.
+
+% [Última oración] El código, el registro de experimentos y los comandos para reproducir cada
+% corrida están en https://github.com/jleonalderete/tp-final-rl
+% Si hay videos o material extra, el link a Drive va acá.

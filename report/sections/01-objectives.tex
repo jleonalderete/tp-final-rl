@@ -1,9 +1,30 @@
 \section{Objetivos}
 \label{sec:objetivos}
 
-% Media página. Tema del trabajo y objetivos particulares acordados con la cátedra:
-% 1. Validación: sin costos, verificar que la política aprendida recupera la fracción
-%    analítica de Merton, (mu - r) / sigma^2.
-% 2. Agregar costos de transacción proporcionales y analizar si el agente aprende la banda
-%    de no-transacción.
-% 3. Estudiar cómo cambia el ancho de la banda con el nivel de costos.
+% Media página en total.
+
+% [Párrafo 1, 2 o 3 oraciones] Contá el problema como se lo contarías a un compañero de la
+% materia que no sabe finanzas: qué decide el agente en cada paso y qué quiere maximizar.
+% Cerrá con la razón por la que elegimos el tema: se conoce la respuesta correcta, así que se
+% puede medir cuánto se equivoca el agente en vez de mirar solo si el retorno sube.
+
+% [Párrafo 2] Los tres objetivos acordados con la cátedra.
+% La lista de abajo es la de la consigna; reescribila con tus palabras si querés.
+
+\begin{enumerate}
+  \item Sin costos, verificar que la política aprendida recupera la fracción analítica de Merton, $\pi^* = (\mu - r)/\sigma^2$.
+  \item Agregar costos de transacción proporcionales y analizar si el agente aprende la banda de no-transacción.
+  \item Estudiar cómo cambia el ancho de esa banda con el nivel de costos.
+\end{enumerate}
+
+% [Párrafo 3, 2 oraciones] Qué agregamos por iniciativa propia y para qué sirve cada cosa:
+% - la solución exacta de la banda por programación dinámica, que es la vara contra la que se
+%   mide al agente cuando hay costos;
+% - una referencia basada en modelo, que dice cuántos datos hacen falta en el mejor de los casos;
+% - la comparación entre PPO y SAC con el mismo presupuesto de decisiones.
+
+% [Párrafo 4, 1 o 2 oraciones] Adelantá el resultado sin adornarlo.
+% Sin costos el agente recupera la fracción de Merton, pero solo después de diagnosticar por qué
+% PPO se alejaba de ella (Sección 4).
+% Con costos aprende a no operar en una región que crece con el costo, pero no ubica los bordes
+% con la precisión de la solución exacta.

@@ -1,6 +1,9 @@
 % Informe del proyecto final de Aprendizaje Reforzado.
 % Límite: 10 páginas, sin contar la declaración de uso de IA (arranca en página nueva al final).
 % Compilar desde la raíz del repo: tectonic report/main.tex
+%
+% Los comentarios de cada sección son la guía de escritura: qué contar en cada párrafo y de qué
+% corrida de docs/experiment-log.md sale cada número. Se borran a medida que se completa el texto.
 
 \documentclass[11pt,a4paper]{article}
 
@@ -21,10 +24,13 @@
 
 \graphicspath{{figures/}}
 
+% Nombre de una corrida de docs/experiment-log.md, con sus guiones bajos.
+\DeclareRobustCommand{\corrida}[1]{\texttt{\detokenize{#1}}}
+
 \title{Asignación óptima de cartera con aprendizaje por refuerzo:\\
   Merton, Kelly y la banda de no-transacción}
 \author{Joaquín León Alderete \and Santino Domato}
-\date{Aprendizaje Reforzado, Universidad de San Andrés\\Noviembre de 2026}
+\date{Aprendizaje Reforzado, Universidad de San Andrés\\Diciembre de 2026}
 
 \begin{document}
 
