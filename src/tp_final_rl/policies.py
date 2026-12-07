@@ -2,6 +2,8 @@
 
 import torch
 from stable_baselines3.common.policies import ActorCriticPolicy
+from stable_baselines3.common.torch_layers import BaseFeaturesExtractor
+from stable_baselines3.sac.policies import Actor, SACPolicy
 
 
 class _HideRemainingTime(torch.nn.Module):
@@ -19,3 +21,13 @@ class FractionOnlyActorPolicy(ActorCriticPolicy):
         self.mlp_extractor.policy_net = torch.nn.Sequential(
             _HideRemainingTime(), self.mlp_extractor.policy_net
         )
+
+
+class FractionOnlySACPolicy(SACPolicy):
+    """Keep remaining time available only to the SAC critics."""
+
+    def make_actor(self, features_extractor: BaseFeaturesExtractor | None = None) -> Actor:
+        """Mask remaining time before computing both action distribution parameters."""
+        actor = super().make_actor(features_extractor)
+        actor.latent_pi = torch.nn.Sequential(_HideRemainingTime(), actor.latent_pi)
+        return actor

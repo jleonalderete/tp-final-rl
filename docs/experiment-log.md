@@ -449,6 +449,45 @@ growth gaps are measured in basis points of log growth over the episode.
   for annual log growth versus Merton included zero in the new market.
   Per-seed metrics and checkpoint comparisons are in `results.md` and `comparison.csv`.
 
+### 2026-12-05_sac_comparison
+
+- **Commit:** `7dccb4ab86b3ca7b8481207ef2cef692bf1e5491`, clean at launch.
+- **Pull request:** [#4](https://github.com/jleonalderete/tp-final-rl/pull/4).
+- **Goal:** Compare SAC with the existing antithetic PPO runs in the original cost-free
+  market. Use seeds 11, 22 and 33, 500,000 decisions for each seed and horizon, and horizons
+  of one and 365 days. The annual actor ignores remaining time and both critics observe it.
+- **Configuration:** Start the deterministic target at 25% and use undiscounted returns.
+  SAC uses 1,000 warm-up decisions, batches of 100, two 32-unit hidden layers, a training
+  reward multiplier of 1,000 and a fixed entropy coefficient of 0.001 in the scaled units.
+  The multiplier sets the numerical scale of the critic targets. The entropy coefficient
+  sets the weight of exploration relative to the scaled reward. Evaluation uses the same
+  single-shock paths and unscaled growth metrics as PPO.
+- **Criterion:** Daily mean absolute allocation error at or below 5 pp at 490,000 and
+  500,000 steps and on the final 1,024 held-out episodes. The run directory records progress
+  in `status.json` and writes the six final results to `results.csv`.
+- **Reproduce** with fresh output directories:
+
+  ```powershell
+  uv run --locked python -m tp_final_rl.train --algorithm sac --horizon 1 --reward-mode antithetic --seeds 11 22 33 --steps 500000 --output-dir runs/2026-12-05_sac_one_day
+  uv run --locked python -m tp_final_rl.train --algorithm sac --horizon 365 --hide-actor-time --reward-mode antithetic --seeds 11 22 33 --steps 500000 --output-dir runs/2026-12-05_sac_annual
+  ```
+
+- **Results:** All six runs completed. Every seed met the 5 pp criterion at both late
+  checkpoints and on the held-out test for both horizons. Final test results were:
+
+  | Seed | One-day mean target | One-day MAE (pp) | Annual mean target | Annual daily MAE (pp) |
+  | ---: | ------------------: | ---------------: | -----------------: | --------------------: |
+  |   11 |              51.09% |             1.09 |             51.97% |                  2.00 |
+  |   22 |              50.11% |             0.11 |             50.07% |                  0.07 |
+  |   33 |              51.27% |             1.27 |             51.26% |                  1.26 |
+
+- **Comparison:** Mean final allocation error across seeds was 0.82 pp for one day and
+  1.11 pp for 365 days, compared with 2.53 and 7.48 pp for the corresponding PPO runs.
+  The annual recovery count rose from two of three with PPO to three of three with SAC.
+  For each annual SAC policy, the paired 95% interval for log growth versus Merton included
+  zero. This comparison matches the number of market decisions across the tested
+  configurations. SAC and PPO use different training updates and exploration settings.
+
 ### 2026-12-05_learned_model_planning
 
 - **Author:** Joaquín, with Claude Code.
