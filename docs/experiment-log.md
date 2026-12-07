@@ -904,7 +904,7 @@ growth gaps are measured in basis points of log growth over the episode.
 
 ### 2026-12-06_band_cloning
 
-- **Commit:** `173816c`. **Pull request:** pending.
+- **Commit:** `173816c`. **Pull request:** [#10](https://github.com/jleonalderete/tp-final-rl/pull/10).
 - **Goal:** Find out whether the 32x32 actor that PPO uses can represent the exact band policy
   at all, separating the network's capacity from what reinforcement learning manages to learn.
 - **Configuration:** No reinforcement learning. The actor of `build_model` (same architecture,
@@ -968,7 +968,7 @@ growth gaps are measured in basis points of log growth over the episode.
 
 ### 2026-12-06_band_cloning_ppo
 
-- **Commit:** `173816c`. **Pull request:** pending. **Not run yet.**
+- **Commit:** `173816c`. **Pull request:** [#10](https://github.com/jleonalderete/tp-final-rl/pull/10). **Not run yet.**
 - **Goal:** Find out whether PPO keeps the band when it starts on it, to tell "PPO doesn't find
   the band" apart from "PPO doesn't keep it".
 - **Configuration:** Cost 0.5%, seeds 11, 22, and 33. The actor starts from the 32x32 network
