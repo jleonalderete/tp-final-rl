@@ -10,26 +10,33 @@ from typing import Literal
 
 import numpy as np
 import torch
-from stable_baselines3 import PPO, SAC
+from gymnasium import Env
+from stable_baselines3 import PPO, SAC, TD3
 from stable_baselines3.common.callbacks import BaseCallback
 
 from tp_final_rl.dp import BandSolution, solve_band
-from tp_final_rl.env import MONTHLY_TEN_YEARS, PortfolioConfig, PortfolioEnv
+from tp_final_rl.env import MONTHLY_TEN_YEARS, FloatArray, PortfolioConfig, PortfolioEnv
 from tp_final_rl.train import (
     _ROLLOUT_STEPS,
     _SAC_ENTROPY_COEFFICIENT,
     _SAC_REWARD_SCALE,
+    _TD3_EXPLORATION_NOISE_PP,
+    _TD3_POLICY_DELAY,
+    _TD3_TARGET_NOISE_CLIP_PP,
+    _TD3_TARGET_NOISE_PP,
     _build_ppo,
     _build_sac,
+    _build_td3,
     _training_env,
 )
 
 _TRADE_TOLERANCE = 0.005
 type Strategy = Literal["agent", "band", "hold_with_cap", "rebalance"]
+type Model = PPO | SAC | TD3
 
 
 def _roll_out(
-    model: PPO | SAC,
+    model: Model,
     config: PortfolioConfig,
     band: BandSolution,
     seeds: list[int],
@@ -97,7 +104,7 @@ class _BandEvaluation(BaseCallback):
         self._record("test", 512, 20261206)
 
     def _record(self, split: str, episodes: int, seed: int) -> None:
-        assert isinstance(self.model, (PPO, SAC))
+        assert isinstance(self.model, (PPO, SAC, TD3))
         seeds = [int(value) for value in np.random.default_rng(seed).integers(0, 2**63, episodes)]
         outcome, turnover, fees = _roll_out(self.model, self.config, self.band, seeds, "agent")
         optimal, optimal_turnover, optimal_fees = _roll_out(
@@ -194,19 +201,33 @@ class _BandEvaluation(BaseCallback):
         )
 
 
+def _build_model(
+    algorithm: str,
+    env: Env[FloatArray, FloatArray],
+    seed: int,
+    tensorboard_log: Path,
+    config: PortfolioConfig,
+) -> Model:
+    if algorithm == "sac":
+        return _build_sac(env, seed, tensorboard_log, hide_actor_time=False)
+    if algorithm == "td3":
+        return _build_td3(env, seed, tensorboard_log, max_risky_fraction=config.max_risky_fraction)
+    return _build_ppo(env, seed, tensorboard_log)
+
+
 def main() -> None:
     """Train a fresh policy on monthly decisions with proportional costs."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cost", type=float, required=True)
-    parser.add_argument("--algorithm", choices=("sac", "ppo"), default="sac")
+    parser.add_argument("--algorithm", choices=("sac", "ppo", "td3"), default="sac")
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--steps", type=int, default=500_000)
     parser.add_argument("--eval-every", type=int, default=25_000)
     parser.add_argument("--eval-episodes", type=int, default=96)
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
-    if not 0 < args.cost < 0.5:
-        parser.error("cost must be positive and below 0.5")
+    if not 0 <= args.cost < 0.5:
+        parser.error("cost must be nonnegative and below 0.5")
     if args.steps <= 0 or args.eval_every <= 0 or args.eval_episodes < 2:
         parser.error("steps and eval-every must be positive, and eval-episodes must be at least 2")
     if not 0 <= args.seed < 2**32:
@@ -231,20 +252,21 @@ def main() -> None:
         "eval_episodes": args.eval_episodes,
         "test_episodes": 512,
         "trade_tolerance": _TRADE_TOLERANCE,
-        "reward_scale": _SAC_REWARD_SCALE if args.algorithm == "sac" else 1,
+        "reward_scale": 1 if args.algorithm == "ppo" else _SAC_REWARD_SCALE,
         "entropy_coefficient": _SAC_ENTROPY_COEFFICIENT if args.algorithm == "sac" else 0.0,
     }
     if args.algorithm == "ppo":
         metadata["rollout_steps"] = _ROLLOUT_STEPS
+    if args.algorithm == "td3":
+        metadata["exploration_noise_std_pp"] = _TD3_EXPLORATION_NOISE_PP
+        metadata["target_noise_std_pp"] = _TD3_TARGET_NOISE_PP
+        metadata["target_noise_clip_pp"] = _TD3_TARGET_NOISE_CLIP_PP
+        metadata["policy_delay"] = _TD3_POLICY_DELAY
     (directory / "config.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     env = _training_env(training)
     try:
         log_dir = directory / "tensorboard"
-        model = (
-            _build_sac(env, args.seed, log_dir, hide_actor_time=False)
-            if args.algorithm == "sac"
-            else _build_ppo(env, args.seed, log_dir)
-        )
+        model = _build_model(args.algorithm, env, args.seed, log_dir, training)
         callback = _BandEvaluation(
             evaluation, directory, args.eval_every, args.eval_episodes, args.algorithm
         )

@@ -617,3 +617,47 @@ growth gaps are measured in basis points of log growth over the episode.
   model's rule. It does not estimate a subsequent realized portfolio return.
 - **Artifacts:** The run directory contains the evaluator, per-company decisions,
   per-seed metrics, averages across seeds and TensorBoard scalars.
+
+### 2026-12-06_td3_cost_comparison
+
+- **Commit:** recorded with the results, clean at launch.
+- **Pull request:** recorded with the results.
+- **Goal:** Test whether a deterministic policy learns the no-trade band better than a
+  stochastic one. PPO and SAC optimize a noisy policy that pays a fee for every sampled
+  move, which may make it hard to learn to stay still. TD3 learns a deterministic policy
+  and explores with noise added outside it.
+- **Configuration:** The environment, seeds, decision budget, control variate, randomized
+  initial fractions and 512 test paths of `2026-12-05_sac_cost_overnight`. Costs of 0.1%,
+  0.5% and 1% per side, plus 0% as a control against Merton's 50%. Seeds 11, 22 and 33, so
+  12 runs of 500,000 decisions. TD3 copies every setting it shares with SAC: two 32-unit
+  hidden layers, undiscounted returns, the training reward multiplier of 1,000, batches of
+  100, 1,000 warm-up decisions, learning rate 0.0003, and a deterministic initial target
+  of 50%. Its own parameters were fixed before the sweep, in points of risky fraction:
+  Gaussian exploration noise with a standard deviation of 10 points, target smoothing
+  noise of 2 points clipped at 5, and the default actor delay of 2. One action unit spans
+  100 points at the 200% cap, so the library receives 0.1, 0.02 and 0.05. Its default
+  smoothing of 0.2 units would be 20 points, wider than the 7 to 18 point initial bands.
+- **Evaluation:** The grid, inaction threshold, benchmark band and metrics of the SAC and
+  PPO cost runs, unchanged. At 0% the benchmark band collapses to 50%, so the target
+  error near the band is the error against Merton.
+- **Predictions, recorded before the sweep:**
+  1. If the hypothesis holds, TD3 matches or beats SAC on initial inaction inside the band
+     at all three costs, and clearly beats PPO.
+  2. Without costs, TD3 lands close to SAC, around 1 pp of allocation error.
+  3. If TD3 behaves like PPO, the hypothesis is rejected and SAC's advantage comes from
+     something else.
+- **Limitations:** Three seeds per configuration and no hyperparameter search. TD3 and
+  SAC differ in more than the policy type (entropy bonus, target smoothing, actor delay),
+  so the result can support or weaken the hypothesis but not prove it. The SAC reference
+  for prediction 2 comes from the daily cost-free runs, not from this monthly setting.
+- **Reproduce** in a fresh output directory:
+
+  ```bash
+  for cost in 0 0.001 0.005 0.01; do
+      for seed in 11 22 33; do
+          bp=$(python -c "print(round($cost * 10000))")
+          uv run --locked python -m tp_final_rl.train_costs --algorithm td3 --cost "$cost" --seed "$seed" --steps 500000 --output-dir "runs/2026-12-06_td3_cost_comparison/cost_${bp}bp_seed_$seed" &
+      done
+  done
+  wait
+  ```
