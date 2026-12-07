@@ -368,36 +368,51 @@ def _sweep(args: argparse.Namespace) -> None:
 
 
 def summarize(directory: Path) -> list[dict[str, float | str | int]]:
-    """Return mean and standard deviation across seeds of every run's final scores.
+    """Return mean and standard deviation across seeds of every run's latest scores.
+
+    Unfinished runs count with their latest checkpoint, so a group is final only when
+    ``finished`` equals ``seeds`` and ``min_steps`` is the full budget; otherwise the
+    group is marked provisional.
 
     Args:
         directory: Sweep directory with one ``metrics.csv`` per run.
 
     Returns:
-        One row per action set, algorithm, and cost, with the number of seeds found.
+        One row per action set, algorithm, and cost: runs with at least one score, runs
+        finished, the fewest decisions among them, and the mean and spread of each score.
     """
-    finals: dict[tuple[str, str, float], list[dict[str, float]]] = {}
-    for spec in json.loads((directory / "config.json").read_text(encoding="utf-8"))["runs"]:
+    metadata = json.loads((directory / "config.json").read_text(encoding="utf-8"))
+    latest: dict[tuple[str, str, float], list[tuple[bool, dict[str, float]]]] = {}
+    for spec in metadata["runs"]:
         run = RunSpec(
             ActionSet(spec["action_set"]), Algorithm(spec["algorithm"]), spec["cost"], spec["seed"]
         )
         metrics = directory / run.name / "metrics.csv"
-        if not (metrics.parent / "done.json").exists():
+        if not metrics.exists():
             continue
         with metrics.open(encoding="utf-8") as stream:
             last = list(csv.DictReader(stream))[-1]
+        finished = (metrics.parent / "done.json").exists()
         key = (spec["action_set"], spec["algorithm"], spec["cost"])
-        finals.setdefault(key, []).append({name: float(value) for name, value in last.items()})
+        scores = {name: float(value) for name, value in last.items()}
+        latest.setdefault(key, []).append((finished, scores))
     rows: list[dict[str, float | str | int]] = []
-    for (action_set, algorithm, cost), runs in sorted(finals.items()):
+    for (action_set, algorithm, cost), runs in sorted(latest.items()):
+        finished = sum(done for done, _ in runs)
+        min_steps = int(min(scores["steps"] for _, scores in runs))
         row: dict[str, float | str | int] = {
             "action_set": action_set,
             "algorithm": algorithm,
             "cost": cost,
             "seeds": len(runs),
+            "finished": finished,
+            "min_steps": min_steps,
+            "provisional": int(finished < len(runs) or min_steps < metadata["decisions"]),
         }
-        for name in runs[0]:
-            values = np.array([run[name] for run in runs])
+        for name in runs[0][1]:
+            if name == "steps":
+                continue
+            values = np.array([scores[name] for _, scores in runs])
             row[f"{name}_mean"] = float(values.mean())
             row[f"{name}_std"] = float(values.std(ddof=1)) if len(values) > 1 else 0.0
         rows.append(row)
