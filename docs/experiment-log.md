@@ -488,6 +488,136 @@ growth gaps are measured in basis points of log growth over the episode.
   zero. This comparison matches the number of market decisions across the tested
   configurations. SAC and PPO use different training updates and exploration settings.
 
+### 2026-12-05_sac_cost_overnight
+
+- **Commit:** `51305455b79c40b061bacd8fc8d7528616c8ce9a`, clean at launch.
+- **Pull request:** [#5](https://github.com/jleonalderete/tp-final-rl/pull/5).
+- **Goal:** Check how closely SAC approximates the finite-horizon no-trade policy and
+  whether its inaction region widens with proportional fees.
+- **Configuration:** Monthly decisions over ten years, leverage capped at two, random
+  initial risky fractions, and three seeds (11, 22, 33) per cost. Train for 500,000
+  decisions per run using the environment's control variate. Test on 512 shared
+  trajectories with realized log rewards at each cost.
+- **Evaluation:** Compare with the dynamic-programming band, capped buy-and-hold,
+  and rebalancing to Merton after every decision. Record allocation error near the band,
+  fees paid, turnover and paired terminal log-growth differences. Count target changes
+  of at most 0.5 percentage points as approximate inaction for the grid diagnostic.
+  The grid records the SAC and benchmark actions across all 120 decisions.
+- **Reproduce** in a fresh output directory:
+
+  ```powershell
+  foreach ($cost in 0.005, 0.001, 0.01) {
+      foreach ($seed in 11, 22, 33) {
+          $basisPoints = [int]($cost * 10000)
+          uv run --locked python -m tp_final_rl.train_costs --cost $cost --seed $seed --steps 500000 --output-dir "runs/2026-12-05_sac_cost_overnight/cost_${basisPoints}bp_seed_$seed"
+      }
+  }
+  ```
+
+- **Results:** All nine runs completed at 02:55 on December 6, Argentina time. The table
+  reports means across three seeds. Early inaction is the share of grid points inside
+  the benchmark's initial band where the target differs from the current fraction by at
+  most 0.5 percentage points. Growth differences are in basis points over ten years.
+
+  | Cost per side | Initial benchmark band | Initial inaction inside band | Target MAE near initial band (pp) | Benchmark minus SAC (bp) | SAC minus fixed 50% (bp) |
+  | ------------: | :--------------------: | ---------------------------: | --------------------------------: | -----------------------: | -----------------------: |
+  |          0.1% |      46.3%–53.7%       |                         0.0% |                              6.35 |                    14.17 |                    -9.76 |
+  |          0.5% |      43.0%–57.0%       |                        64.4% |                              4.65 |                    21.52 |                    31.68 |
+  |            1% |      41.0%–59.1%       |                        84.7% |                              3.42 |                     5.42 |                   121.52 |
+
+- **Band shape:** On the 0.5 pp grid, the widest contiguous approximate-inaction region
+  intersecting the initial benchmark band averaged 0, 9.5 and 18.3 pp as costs rose.
+  A width of zero here means no grid point met the threshold inside the initial band.
+  The regions could be offset from the benchmark edges, and the initial inaction share
+  at 0.5% varied from 20.7% to 89.7% across seeds. At the final decision, average inaction
+  inside the wider benchmark band was 2.8%, 9.7% and 25.3%, respectively.
+- **Interpretation:** SAC learned wider regions of approximate inaction at the start
+  as fees rose and reduced turnover relative to the fixed-target policy in all nine
+  runs. The full finite-horizon band remained difficult to match, especially at the
+  last decision. Eight of nine paired 95% growth intervals against the benchmark
+  included zero. Seed 11 at 0.1% had a positive benchmark advantage.
+
+### 2026-12-06_ppo_cost_comparison
+
+- **Commit:** `a768a6a160e3ca6cfdefff13e591054e1714047a`, clean at launch.
+- **Pull request:** [#5](https://github.com/jleonalderete/tp-final-rl/pull/5).
+- **Goal:** Compare PPO and SAC on the finite-horizon no-trade band at the same market
+  decision budget.
+- **Configuration:** Match the SAC cost levels, training seeds, randomized initial
+  allocations, 500,000 decisions per run, control variate, and 512 held-out paths.
+  Use PPO's existing 1,000-step rollouts, unscaled training rewards, and an actor
+  that observes time remaining. Initialize both policies at a deterministic 50%
+  target given the 200% maximum risky fraction.
+- **Evaluation:** Use the same grid, approximate inaction threshold, benchmark and
+  comparison policies as the SAC runs. The batch records its progress and final
+  metrics in `runs/2026-12-06_ppo_cost_comparison/`.
+- **Reproduce** in fresh output directories:
+
+  ```powershell
+  foreach ($cost in 0.005, 0.001, 0.01) {
+      foreach ($seed in 11, 22, 33) {
+          $basisPoints = [int]($cost * 10000)
+          uv run --locked python -m tp_final_rl.train_costs --algorithm ppo --cost $cost --seed $seed --steps 500000 --output-dir "runs/2026-12-06_ppo_cost_comparison/cost_${basisPoints}bp_seed_$seed"
+      }
+  }
+  ```
+
+- **Results:** All nine policies completed 500,000 decisions and evaluation on the 512
+  held-out paths. The initial inaction share is the mean across seeds of the fraction
+  of grid points inside the benchmark band where the allocation changes by at most
+  0.5 pp. Growth gaps are means across seeds, in basis points of ten-year log growth.
+
+  | Cost per side | PPO initial inaction | SAC initial inaction | Benchmark minus PPO (bp) | Benchmark minus SAC (bp) |
+  | ------------: | -------------------: | -------------------: | -----------------------: | -----------------------: |
+  |          0.1% |                11.1% |                 0.0% |                     4.67 |                    14.17 |
+  |          0.5% |                 4.6% |                64.4% |                    43.77 |                    21.52 |
+  |            1% |                 0.0% |                84.7% |                     5.01 |                     5.42 |
+
+- **Interpretation:** The average width of PPO's longest approximate-inaction interval
+  intersecting the benchmark band at the start was 0.5, 0.5 and 0 pp as costs rose.
+  PPO missed the widening pattern that SAC showed. At 1%, both methods had similar
+  mean log growth on the test paths, while PPO traded more and rarely matched the
+  benchmark's inaction decisions. A small growth gap can coexist with different policies.
+- **Artifacts:** A Windows file lock interrupted the batch status writer during the final
+  group. All nine final model archives, test rows and action grids were verified. The
+  batch status and `comparison.csv` were reconstructed from those files.
+
+### 2026-12-06_capital_iq_policy_stress
+
+- **Source:** Repository revision `ea1588a`. The SAC and PPO checkpoints came from
+  `5130545` and `a768a6a`, respectively, both from [PR #5](https://github.com/jleonalderete/tp-final-rl/pull/5).
+  The Capital IQ extract and evaluation script are local artifacts. The run's
+  `provenance.json` records their hashes and the hashes of all 18 checkpoints.
+- **Question:** After an observed price move, how often does a policy trade inside the
+  model's initial no-trade band, and how close does it get to the edge from outside?
+- **Design:** Take the earliest available 30-day return per issuer from the November
+  Capital IQ event extract. Apply each of the 256 returns to three starting risky
+  fractions: 50%, the lower edge, and the upper edge. Cash grows at 2% continuously
+  compounded for 30/365 years. Treat the resulting fraction as an initial state and
+  query the deterministic checkpoint with all 120 decisions remaining. Compare its
+  target with the initial DP policy at that same fraction. Each checkpoint reproduced
+  its saved initial action grid within 0.000002 in target fraction.
+- **Results:** Starting at 50%, the table gives the number of issuer states inside
+  the DP band and the share where the agent changed its allocation by at most 0.5 pp,
+  averaged over training seeds 11, 22 and 33.
+
+  | Cost per side | Issuers inside | SAC inaction | PPO inaction |
+  | ------------: | -------------: | -----------: | -----------: |
+  |          0.1% |            228 |         0.0% |         4.8% |
+  |          0.5% |            252 |        66.3% |         5.8% |
+  |            1% |            254 |        99.3% |         0.0% |
+
+- **Edge response:** At a 0.5% fee, 138 issuers moved outside from the lower edge
+  and 118 from the upper edge. The mean absolute target errors on those outside
+  states were 1.31 and 1.10 pp for SAC, versus 7.00 and 5.31 pp for PPO. At 0.1%,
+  PPO was closer to the reference from both edges (2.92 and 4.93 pp versus 6.33
+  and 5.89 pp for SAC).
+- **Scope:** All windows start on November 1–4, 2026 and overlap across issuers.
+  The experiment measures one allocation decision per scenario against the synthetic
+  model's rule. It does not estimate a subsequent realized portfolio return.
+- **Artifacts:** The run directory contains the evaluator, per-company decisions,
+  per-seed metrics, averages across seeds and TensorBoard scalars.
+
 ### 2026-12-05_learned_model_planning
 
 - **Author:** Joaquín, with Claude Code.
