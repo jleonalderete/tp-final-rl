@@ -1,29 +1,23 @@
 \section*{Declaración de uso de IA}
 \label{sec:declaracion-ia}
 
-% No cuenta para el límite de 10 páginas.
-% La consigna pide herramienta, modelo y versión, y para qué se usó cada una.
-% Cada integrante completa lo suyo. Lo que se puede afirmar desde el repositorio:
-% - el registro de experimentos anota corridas hechas con Claude Code;
-% - la estructura de este informe, sus tablas y las preguntas guía también se armaron con un
-%   asistente de IA. El modelo y la versión los completa quien lo usó.
+% Pendiente de los autores: confirmar esta tabla y agregar cualquier otra herramienta que haya
+% usado cada integrante (asistentes de chat, otros agentes de código), con modelo y versión.
 
-% [Párrafo 1, 2 o 3 oraciones] Cómo trabajamos con las herramientas: qué les pedimos y qué
-% revisamos nosotros antes de aceptar algo.
+Trabajamos con un agente de programación al que le pedimos código, corridas y borradores.
+Antes de cada cambio grande el agente nos hizo preguntas hasta acordar el diseño, y cada cambio entró por un pull request revisado.
 
 \begin{table}[h]
   \centering
-  \begin{tabular}{p{0.22\linewidth}p{0.22\linewidth}p{0.46\linewidth}}
+  \small
+  \begin{tabular}{p{0.16\linewidth}p{0.24\linewidth}p{0.50\linewidth}}
     \toprule
     Herramienta & Modelo y versión & Para qué se usó \\
     \midrule
-    % Una fila por herramienta. Usos a considerar: escritura de código, depuración, diseño y
-    % lanzamiento de experimentos, registro de corridas, notas de la materia, redacción del
-    % informe, búsqueda bibliográfica.
+    Claude Code & Claude Fable 5.2 y Claude Opus 5.5 & Escritura y depuración de código y tests; diseño, lanzamiento y registro de experimentos; notas de la materia; figuras; estructura y redacción de este informe \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-% [Párrafo 2, 1 o 2 oraciones] Qué decisiones tomamos nosotros: la formulación del ambiente, la
-% elección de los experimentos, las hipótesis del diagnóstico y la revisión de cada pull request.
-% Cerrá diciendo que los dos podemos explicar todo lo entregado.
+La redacción de este informe partió de un borrador escrito con esa herramienta a partir del registro de experimentos, que revisamos contra las corridas.
+La elección del tema, la formulación del ambiente, qué experimentos correr y las hipótesis del diagnóstico las decidimos nosotros, y somos responsables de todo lo entregado.

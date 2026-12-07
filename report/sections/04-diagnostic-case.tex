@@ -1,71 +1,24 @@
 \section{Caso de estudio de diagnóstico}
 \label{sec:diagnostico}
 
-% Una página, tablas incluidas. Es lo que más pesa en la nota: el razonamiento y el experimento
-% discriminante.
-% Contalo en el orden en que pasó y en primera persona del plural: qué vimos, qué pensamos, qué
-% probamos, qué salió.
-% Si una hipótesis nos parecía la más probable y resultó falsa, decilo.
-
 \subsection*{Síntoma}
 
-% [3 o 4 oraciones]
-% - Primera corrida de PPO sin costos (un año, 100 mil pasos, semilla 11): la política arranca
-%   en 25% y, en vez de subir hacia 50%, termina en 15.36%. Error de 34.64 pp y arrepentimiento
-%   esperado de 24 pb por año.
-% - La pérdida del crítico bajó de 5.36e-4 a 4.51e-5 en esa corrida: mirando solo esa curva, el
-%   entrenamiento parecía sano.
-% - El retorno tampoco avisaba: la diferencia con Merton fue de 38.40 pb, con un intervalo de
-%   95% de [-45.82, 122.63].
-% Fuente: 2026-12-02_ppo_piloto_11_212953, commit 322b03b.
+En la primera corrida de PPO sin costos (un año, 100\,000 pasos, semilla 11, commit \texttt{322b03b}) la política arranca en 25\% y, en vez de subir hacia 50\%, termina en 15.36\%: un error de 34.64 pp.
+Las curvas habituales no avisaban: la pérdida del crítico bajó de $5.36 \times 10^{-4}$ a $4.51 \times 10^{-5}$, como en un entrenamiento sano, y la diferencia de retorno con Merton fue de 38.40 pb con un intervalo de 95\% de $[-45.82, 122.63]$, que incluye el cero.
 
 \subsection*{Hipótesis}
 
-% La consigna pide al menos dos, planteadas antes de cambiar nada.
-% Tuvimos cuatro; quedate con las que de verdad consideramos y decí qué predecía cada una.
-% H1. Horizonte largo: con 365 pasos falla el crítico o la asignación de crédito.
-%     Predicción: en un episodio de un solo paso el error desaparece.
-% H2. Pocos datos por actualización: con 1000 decisiones por rollout el gradiente es demasiado
-%     ruidoso. Predicción: rollouts más largos o más pasos acercan todas las semillas a 50%.
-% H3. El recorte de la acción en el borde: la media de la gaussiana queda por debajo de 0, la
-%     acción se recorta a 0 y la mejora de la media no se ve.
-%     Predicción: la media cruda mejora aunque la acción ejecutada siga en 0.
-% H4. El ruido del mercado domina el gradiente: en cada rollout pesa más si al mercado le fue
-%     bien o mal que el efecto de la acción.
-%     Predicción: con la misma política y las mismas acciones, cambiar la recompensa observada
-%     por su valor esperado cambia la dirección de la actualización.
+Consideramos cuatro explicaciones, cada una con una predicción distinta.
+\textbf{H1, horizonte largo:} con 365 pasos falla el crítico o la asignación de crédito; en un episodio de un solo paso el error debería desaparecer.
+\textbf{H2, pocos datos por actualización:} con 1000 decisiones por rollout el gradiente es demasiado ruidoso; rollouts más largos deberían acercar todas las semillas a 50\%.
+\textbf{H3, recorte de la acción:} la media de la gaussiana queda por debajo de 0, la acción se recorta a 0 y la mejora de la media no se ve; la media cruda debería mejorar aunque la acción ejecutada siga en 0.
+\textbf{H4, el ruido del mercado domina la actualización:} en cada rollout pesa más si al mercado le fue bien o mal que el efecto de la acción; con las mismas acciones, cambiar la recompensa observada por su valor esperado debería cambiar la dirección de la actualización.
 
-\subsection*{Experimento discriminante}
-
-% [Párrafo 1, corto] Los dos descartes previos.
-% - Ambiente de prueba de un día (un paso por episodio, siempre la misma observación): la
-%   política terminó en 15.38%, casi igual que en el anual. Descarta H1.
-%   Trayectoria: 25.00% al inicio, 28.43% a los 10 mil pasos, 14.94% a los 60 mil, 5.73% a los
-%   90 mil y 15.38% al final.
-%   Fuente: 2026-12-02_ppo_one_day_11, commit 87e2ec5.
-% - Rollouts de 1000 contra 5000 decisiones, con 500 mil pasos y 3 semillas: el error final
-%   promedio baja de 26.48 a 12.56 pp, pero solo 1 de 3 semillas entra en la tolerancia de 5 pp
-%   y la semilla 11 con rollouts de 1000 termina en 0%. H2 ayuda y no alcanza.
-%   Fuente: 2026-12-02_ppo_one_day_500k_rollout_comparison, commit 01dcab1.
-
-% [Párrafo 2, el central] Las actualizaciones pareadas.
-% - Diseño: desde la misma política y el mismo estado de Adam se hacen dos veces las 10 épocas
-%   de PPO, sobre las mismas acciones y en el mismo orden de minibatches.
-%   Una usa la recompensa observada y sigue el entrenamiento.
-%   La otra usa la recompensa esperada de cada acción ejecutada, que se puede calcular porque
-%   conocemos el modelo, y se descarta después de medir.
-% - Por qué discrimina: lo único que cambia entre las dos es el ruido del mercado.
-%   Si H4 es cierta, la copia con recompensa esperada se acerca a 50% y la observada no.
-%   Si el problema fuera un bug, el optimizador o el recorte (H3), las dos fallarían igual.
-% - Escribí qué esperábamos ver antes de correrlo.
-% Fuente: 2026-12-05_paired_updates, commit e03a32a; 3 semillas, 500 mil pasos, rollouts de 1000.
-
-\subsection*{Evidencia y solución}
-
-\begin{table}[h]
+\begin{table}[tb]
   \centering
-  \caption{Primeras 100 actualizaciones de cada semilla.
-    La reducción es cuánto se acerca la política a 50\% por actualización, en puntos porcentuales.}
+  \small
+  \caption{Primeras 100 actualizaciones pareadas de cada semilla.
+    La reducción es cuánto se acerca la política a 50\% por actualización, en pp.}
   \label{tab:pareadas}
   \begin{tabular}{rrrrr}
     \toprule
@@ -80,72 +33,36 @@
   \end{tabular}
 \end{table}
 
-% [Párrafo] Leé la tabla en palabras: entre 39 y 52 de cada 100 veces la actualización observada
-% alejó la política de 50% mientras la esperada la acercaba, y nunca al revés.
-% Con recompensa esperada cada actualización acerca entre 4.5 y 7.2 pp; con la observada el
-% promedio es casi cero.
-% - Sobre H3: entre los pasos 230 mil y 500 mil la semilla 11 tuvo 51.92% de las acciones
-%   recortadas a 0. De las 119 actualizaciones que arrancaban en 0%, la observada volvió a una
-%   fracción positiva 17 veces y la esperada las 119, hasta valores entre 4.22% y 11.56%.
-%   La media no estaba mejorando a escondidas.
-%   Límite a reconocer: las dos ramas usan recorte, así que esto no aísla su efecto causal.
-% - Cuenta para dar intuición. Está hecha para este esqueleto: rehacela antes de usarla.
-%   Pendiente de la recompensa esperada respecto de la acción en a = 0.25:
-%   (mu - r - a * sigma^2) * dt = 0.01 / 365 = 2.7e-5.
-%   Ruido de la recompensa por unidad de acción en una decisión: sigma * sqrt(dt) = 0.0105.
-%   Promediando las 1000 decisiones de un rollout queda 3.3e-4, unas 12 veces la señal.
+\subsection*{Experimento discriminante}
 
-% [Párrafo] La solución: variables antitéticas.
-% - Para cada decisión se simula el mercado con el shock z y con -z y se promedian las dos
-%   recompensas. El término lineal en z, que es casi todo el ruido, se cancela, y el valor
-%   esperado no cambia.
-% - El control: promediar dos shocks independientes usa la misma cantidad de simulaciones y no
-%   cancela nada. Sirve para mostrar que lo que ayuda es la cancelación y no tener más muestras.
-% - Resultado a un día (tabla): las 3 semillas dentro de 5 pp, y 30 de 30 checkpoints finales
-%   dentro de tolerancia contra 0 de 30. Error medio: 2.53 pp contra 25.43 pp.
-% - En el problema de un año el error baja de 28.63 a 9.89 pp: mejora y no alcanza.
-%   Lo que siguió está en la Sección 3.1.
-% - Aclará el límite: el truco necesita el simulador; en un mercado real no se puede repetir el
-%   día con el shock opuesto.
-% Fuentes: 2026-12-05_two_shock_training, commit d6feb57;
-% 2026-12-05_annual_shock_comparison, commit 7ebeb81.
+Dos pruebas baratas descartaron lo primero.
+En un ambiente de prueba de un día, con un paso por episodio y siempre la misma observación, la política terminó en 15.38\%, casi igual que en el anual: H1 no explica el síntoma (commit \texttt{87e2ec5}).
+Con rollouts de 5000 decisiones en vez de 1000, 500\,000 pasos y tres semillas, el error final promedio baja de 26.48 a 12.56 pp, pero solo una semilla entra en la tolerancia y la 11 con rollouts de 1000 termina en 0\%: H2 ayuda y no alcanza (commit \texttt{01dcab1}).
 
-\begin{table}[h]
-  \centering
-  \caption{Fracción riesgosa final en el problema de un día tras 500\,000 decisiones.
-    El óptimo es 50\%.}
-  \label{tab:antes-despues}
-  \begin{tabular}{rrrr}
-    \toprule
-    Semilla & Un shock & Dos shocks independientes & Dos shocks opuestos \\
-    \midrule
-    11 & 0.00\% & 13.74\% & 45.20\% \\
-    22 & 32.25\% & 19.26\% & 51.92\% \\
-    33 & 61.67\% & 40.71\% & 50.87\% \\
-    \bottomrule
-  \end{tabular}
-\end{table}
+El experimento central son actualizaciones pareadas (commit \texttt{e03a32a}).
+Desde la misma política y el mismo estado del optimizador se hacen dos veces las diez épocas de PPO, sobre las mismas acciones y en el mismo orden de minibatches.
+Una usa la recompensa observada y sigue el entrenamiento.
+La otra usa la recompensa esperada de cada acción ejecutada, que se puede calcular porque conocemos el modelo, y se descarta después de medir.
+Lo único que cambia entre las dos es el ruido del mercado.
+Si H4 es cierta, la copia con recompensa esperada se acerca a 50\% cuando la observada se aleja; si el problema fuera un error de código, el optimizador o el recorte, las dos fallarían igual.
 
-% Figura opcional si entra en la página: paired_updates.pdf de una semilla.
-% Está en runs/2026-12-05_paired_updates/run_<semilla>/seed_<semilla>/ de la máquina donde se
-% corrió; copiala a report/figures/ y descomentá.
-% \begin{figure}[h]
-%   \centering
-%   \includegraphics[width=0.7\linewidth]{paired_updates}
-%   \caption{Completar.}
-%   \label{fig:pareadas}
-% \end{figure}
+\subsection*{Evidencia y solución}
+
+Entre 39 y 52 de cada 100 veces la actualización observada alejó la política de 50\% mientras la esperada la acercaba, y nunca al revés (Tabla~\ref{tab:pareadas}).
+Con recompensa esperada cada actualización acerca entre 4.5 y 7.2 pp; con la observada el promedio es casi cero.
+Sobre H3: de las 119 actualizaciones de la semilla 11 que arrancaban en 0\%, la observada volvió a una fracción positiva 17 veces y la esperada las 119.
+La media no estaba mejorando a escondidas; como las dos ramas usan recorte, esto no aísla su efecto causal.
+Una cuenta gruesa muestra por qué gana el ruido: en $a = 0.25$, la pendiente de la recompensa esperada de un día respecto de la acción es $(\mu - r - a\sigma^2)\,\Delta t = 2.7 \times 10^{-5}$, y el ruido por unidad de acción es $\sigma\sqrt{\Delta t} = 0.0105$, que promediado sobre las 1000 decisiones de un rollout queda en $3.3 \times 10^{-4}$, unas doce veces la señal.
+
+La solución fue quitar ese ruido con variables antitéticas: para cada decisión se simula el mercado con el shock $z$ y con $-z$, y se promedian las dos recompensas.
+El término lineal en $z$, que es casi todo el ruido, se cancela, y el valor esperado no cambia.
+Como control, promediar dos shocks independientes usa la misma cantidad de simulaciones y no cancela nada: sirve para mostrar que lo que ayuda es la cancelación y no tener más muestras.
+A un día y tras 500\,000 decisiones, las tres semillas terminan en 45.20\%, 51.92\% y 50.87\% con shocks opuestos, contra 13.74\%, 19.26\% y 40.71\% con shocks independientes y 0.00\%, 32.25\% y 61.67\% con un solo shock (commit \texttt{d6feb57}).
+En los últimos diez checkpoints, 30 de 30 quedan dentro de 5 pp con shocks opuestos y 0 de 30 con independientes; el error medio baja de 25.43 a 2.53 pp.
+A un año baja de 28.63 a 9.89 pp: mejora y no alcanza, y lo que siguió está en la Sección~\ref{sec:validacion}.
 
 \subsection*{Lección}
 
-% [3 o 4 oraciones, en tus palabras: qué harías distinto si empezaras mañana]
-% Ideas que salen de lo anterior; quedate solo con las que de verdad pensás:
-% - Empezar por el ambiente de prueba de un paso con respuesta conocida, antes del problema
-%   completo.
-% - Antes de entrenar, comparar el tamaño de la señal con el del ruido. Acá se podía calcular
-%   con la ecuación de la parábola de la introducción.
-% - Cuando se conoce el modelo, comparar la actualización observada con la esperada es barato
-%   y separa ruido de bug.
-% - No fiarse de la pérdida del crítico ni del retorno para saber si la política mejora: mirar
-%   la acción.
-% - Una semilla sola engaña: la 33 parecía resuelta mientras la 11 se iba a 0%.
+Antes de entrenar hay que comparar el tamaño de la señal con el del ruido: acá se podía calcular con la ecuación~\eqref{eq:merton}.
+Conviene empezar por un ambiente de prueba de un paso con respuesta conocida, y, cuando se conoce el modelo, comparar la actualización observada con la esperada, que es barato y separa ruido de error de código.
+Ni la pérdida del crítico ni el retorno dicen si la política mejora: hay que mirar la acción, y en más de una semilla.
