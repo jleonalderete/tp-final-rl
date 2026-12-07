@@ -3,7 +3,8 @@
 
 \subsection*{Síntoma}
 
-En la primera corrida de PPO sin costos (un año, 100\,000 pasos, semilla 11, commit \texttt{322b03b}) la política arranca en 25\% y, en vez de subir hacia 50\%, termina en 15.36\%: un error de 34.64 pp.
+En la primera corrida de PPO sin costos (un año, 100\,000 pasos, semilla 11) la política arranca en 25\% y, en vez de subir hacia 50\%, termina en 15.36\%: un error de 34.64 pp.
+Es la corrida \corrida{ppo_piloto_11_212953}; ese nombre y los que siguen entre paréntesis son entradas del registro de experimentos del repositorio (\texttt{docs/experiment-log.md}), cada una con su commit.
 Las curvas habituales no avisaban: la pérdida del crítico bajó de $5.36 \times 10^{-4}$ a $4.51 \times 10^{-5}$, como en un entrenamiento sano, y la diferencia de retorno con Merton fue de 38.40 pb con un intervalo de 95\% de $[-45.82, 122.63]$, que incluye el cero.
 
 \subsection*{Hipótesis}
@@ -36,10 +37,10 @@ Consideramos cuatro explicaciones, cada una con una predicción distinta.
 \subsection*{Experimento discriminante}
 
 Dos pruebas baratas descartaron lo primero.
-En un ambiente de prueba de un día, con un paso por episodio y siempre la misma observación, la política terminó en 15.38\%, casi igual que en el anual: H1 no explica el síntoma (commit \texttt{87e2ec5}).
-Con rollouts de 5000 decisiones en vez de 1000, 500\,000 pasos y tres semillas, el error final promedio baja de 26.48 a 12.56 pp, pero solo una semilla entra en la tolerancia y la 11 con rollouts de 1000 termina en 0\%: H2 ayuda y no alcanza (commit \texttt{01dcab1}).
+En un ambiente de prueba de un día, con un paso por episodio y siempre la misma observación, la política terminó en 15.38\%, casi igual que en el anual: H1 no explica el síntoma (\corrida{ppo_one_day_11}).
+Con rollouts de 5000 decisiones en vez de 1000, 500\,000 pasos y tres semillas, el error final promedio baja de 26.48 a 12.56 pp, pero solo una semilla entra en la tolerancia y la 11 con rollouts de 1000 termina en 0\%: H2 ayuda y no alcanza (\corrida{ppo_one_day_500k_rollout_comparison}).
 
-El experimento central son actualizaciones pareadas (commit \texttt{e03a32a}).
+El experimento central son actualizaciones pareadas (\corrida{paired_updates}).
 Desde la misma política y el mismo estado del optimizador se hacen dos veces las diez épocas de PPO, sobre las mismas acciones y en el mismo orden de minibatches.
 Una usa la recompensa observada y sigue el entrenamiento.
 La otra usa la recompensa esperada de cada acción ejecutada, que se puede calcular porque conocemos el modelo, y se descarta después de medir.
@@ -57,7 +58,7 @@ Una cuenta gruesa muestra por qué gana el ruido: en $a = 0.25$, la pendiente de
 La solución fue quitar ese ruido con variables antitéticas: para cada decisión se simula el mercado con el shock $z$ y con $-z$, y se promedian las dos recompensas.
 El término lineal en $z$, que es casi todo el ruido, se cancela, y el valor esperado no cambia.
 Como control, promediar dos shocks independientes usa la misma cantidad de simulaciones y no cancela nada: sirve para mostrar que lo que ayuda es la cancelación y no tener más muestras.
-A un día y tras 500\,000 decisiones, las tres semillas terminan en 45.20\%, 51.92\% y 50.87\% con shocks opuestos, contra 13.74\%, 19.26\% y 40.71\% con shocks independientes y 0.00\%, 32.25\% y 61.67\% con un solo shock (commit \texttt{d6feb57}).
+A un día y tras 500\,000 decisiones, las tres semillas terminan en 45.20\%, 51.92\% y 50.87\% con shocks opuestos, contra 13.74\%, 19.26\% y 40.71\% con shocks independientes y 0.00\%, 32.25\% y 61.67\% con un solo shock (\corrida{two_shock_training}).
 En los últimos diez checkpoints, 30 de 30 quedan dentro de 5 pp con shocks opuestos y 0 de 30 con independientes; el error medio baja de 25.43 a 2.53 pp.
 A un año baja de 28.63 a 9.89 pp: mejora y no alcanza, y lo que siguió está en la Sección~\ref{sec:validacion}.
 

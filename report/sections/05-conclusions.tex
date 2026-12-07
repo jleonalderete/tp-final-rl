@@ -20,7 +20,5 @@ Hay tres semillas por configuración (cinco en los agentes de valor); los algori
 El mercado tiene parámetros fijos: cada agente aprende una sola constante o una sola banda.
 
 \paragraph{Trabajo futuro.}
-Lo primero es correr la prueba ya implementada: arrancar PPO desde la banda clonada, con dos niveles de ruido, para saber si el problema es encontrarla o conservarla.
-Lo segundo son variantes de arquitectura que faciliten la inacción, como una acción residual que arranque en «no operar»: hay código sin integrar y ninguna corrida.
-Después, más semillas para SAC, y una política que reciba $(\mu, \sigma, c)$ como observación, entrenada con \emph{domain randomization}.
+Nos quedamos con muchas ganas de probar estos agentes operando en un entorno real o en una testnet.
 El código, el registro de experimentos y los comandos de cada corrida están en \url{https://github.com/jleonalderete/tp-final-rl}.

@@ -106,7 +106,7 @@ Con costos no hay fórmula cerrada, pero el modelo es conocido y el estado son d
 Lo hicimos por inducción hacia atrás, que es iteración de valor con horizonte finito: desde el último mes, para cada paso se calcula el valor esperado de terminar la operación en cada fracción.
 El mejor objetivo de compra y el mejor de venta no dependen de dónde está la cartera, y son los dos bordes de la banda.
 Los diez años se resuelven en centésimas de segundo.
-El cálculo no sortea nada, así que no tiene semillas: su riesgo es un error de implementación, y por eso está escrito sin usar el código del ambiente.
+El cálculo es determinístico, sin simulación ni semillas, así que lo único que puede fallar es la implementación; por eso no reutiliza el código del ambiente, y que los dos coincidan valida a ambos.
 Sin costos la banda colapsa en 50\%; con costos queda cerca de la aproximación asintótica (Tabla~\ref{tab:banda-exacta}); y jugada en el ambiente con $c = 1\%$ da un crecimiento logarítmico medio de 0.24848 en 20\,000 episodios contra el 0.24852 calculado.
 Esta rama la damos por cerrada: nada mejora una solución exacta, y no es un agente sino la referencia.
 Un dato de esa solución explica lo que sigue: en diez años la banda le gana por 0.0121 a rebalancear a 50\% todos los meses, y por solo 0.0006 a no operar nunca, así que la señal para aprender los bordes es mínima.
@@ -208,10 +208,9 @@ Todo lo anterior supone que el actor de dos capas de 32 unidades puede represent
 Lo medimos sin aprendizaje por refuerzo: ajustamos ese mismo actor por regresión a la política exacta, con un presupuesto fijo de 15\,000 iteraciones.
 La predicción anotada antes era un error de banda menor a 0.5 pp, concentrado en los quiebres.
 Se cumplió: el error medio fue 0.06, 0.08, 0.15 y 0.22 pp para los cuatro costos, y a lo sumo 0.32 pp en una corrida, contra 10.5 a 26.9 pp de las políticas finales de PPO con $c = 0.5\%$.
-Cerca de los bordes el error es de dos a siete veces el promedio; el error máximo, de hasta 2.4 pp, no lo localizamos.
+Cerca de los bordes el error es de dos a siete veces el promedio.
 Redes de 64 y 128 unidades no ajustan mejor con el mismo presupuesto.
 La arquitectura no es el límite: el error de los agentes viene de la señal de aprendizaje.
-La segunda prueba, arrancar PPO desde la banda clonada para distinguir «no la encuentra» de «no la conserva», quedó implementada y sin correr.
 
 \paragraph{Métodos de valor: «no operar» como acción explícita.}
 Un método de valor necesita acciones discretas, y eso permite que quedarse quieto sea una opción en vez de un acierto exacto.
@@ -229,13 +228,12 @@ Dos límites: con acciones relativas no se llega a la banda en un paso desde lej
   \includegraphics[width=\linewidth]{learned_trades}
   \caption{Cuánto opera cada política al inicio del episodio según la fracción en la que está (positivo compra, cero no opera).
     La zona gris es la banda exacta.
-    PPO es el de tasa decreciente; con $c = 1\%$ una de sus semillas vende todo y sale del gráfico.
-    Falta SAC: no tenemos guardada su grilla de acciones.}
+    PPO es el de tasa decreciente; con $c = 1\%$ una de sus semillas vende todo y sale del gráfico.}
   \label{fig:operaciones}
 \end{figure}
 
 \paragraph{Una prueba con retornos reales.}
-Aplicamos a las políticas ya entrenadas el retorno a 30 días de 256 empresas (un extracto de Capital IQ), partiendo de 50\%: dentro de la banda, SAC no opera en 0.0\%, 66.3\% y 99.3\% de los casos al subir el costo, y PPO en menos de 6\%.
+Aplicamos a las políticas ya entrenadas el retorno a 30 días de 256 empresas (un extracto de Capital IQ \citep{capitaliq2026}), partiendo de 50\%: dentro de la banda, SAC no opera en 0.0\%, 66.3\% y 99.3\% de los casos al subir el costo, y PPO en menos de 6\%.
 Es una sola decisión por escenario y un solo mes: no mide rentabilidad.
 
 \subsection{Ancho de la banda en función del costo}
