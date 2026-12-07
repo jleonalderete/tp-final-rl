@@ -617,3 +617,189 @@ growth gaps are measured in basis points of log growth over the episode.
   model's rule. It does not estimate a subsequent realized portfolio return.
 - **Artifacts:** The run directory contains the evaluator, per-company decisions,
   per-seed metrics, averages across seeds and TensorBoard scalars.
+
+### 2026-12-05_learned_model_planning
+
+- **Author:** Joaquín, with Claude Code.
+- **Commit:** `70e8552` (PR #6).
+- **Goal:** Measure how many observed returns a model-based agent needs to plan a band close to
+  the exact one, as the reference for the model-free runs with costs.
+- **Configuration:** `MONTHLY_TEN_YEARS` at a 0.5% cost per side. The agent estimates the drift
+  and volatility by maximum likelihood from N monthly risky returns, solves the band of the
+  estimated market by dynamic programming (801 targets), and follows it in the true market.
+  200 replications for each N, seed 20261205. The loss is exact: both bands are evaluated by
+  dynamic programming from the Merton fraction, without simulation.
+- **Reproduce** with a fresh output directory:
+
+  ```bash
+  uv run python -m tp_final_rl.learned_model --workers 24 --output-dir runs/2026-12-05_learned_model_planning
+  ```
+
+- **Result:** The exact band at the start is [0.430, 0.570]. Mean absolute errors and losses of
+  log growth over the ten years:
+
+  | Observed steps | Drift error | Lower edge error | Upper edge error | Mean loss | Median loss |
+  | -------------: | ----------: | ---------------: | ---------------: | --------: | ----------: |
+  |            120 |      0.0474 |            0.627 |            0.676 |    0.1291 |     0.05146 |
+  |          1,200 |      0.0165 |            0.369 |            0.391 |    0.0418 |     0.02944 |
+  |         12,000 |      0.0049 |            0.122 |            0.122 |    0.0044 |     0.00196 |
+  |        120,000 |      0.0017 |            0.043 |            0.043 |    0.0005 |     0.00020 |
+  |      1,200,000 |      0.0005 |            0.013 |            0.013 |    0.0000 |     0.00002 |
+
+- **Conclusion:** The errors fall as one over the square root of the sample, the rate of the
+  drift estimate, and the band's width is right from the start because the volatility is
+  learned quickly. Placing the band within 5 pp takes about 120,000 monthly steps, ten
+  thousand years of data. No method can beat that information limit on the drift, so it is
+  the reference for PPO: a model-free agent that needs many more steps is paying for
+  something other than the market's noise. Next: the PPO study at the same cost.
+
+### 2026-12-05_band_ppo_hpo
+
+- **Commit:** `70e8552`. **Pull request:** #6.
+- **Goal:** Find PPO hyperparameters that learn the no-trade band at one cost, to reuse at the
+  other costs.
+- **Configuration:** `MONTHLY_TEN_YEARS` at a 0.5% cost per side, with a random initial fraction
+  so the agent sees both sides of the band. Optuna, TPE sampler with median pruning over five
+  checkpoints, 1M steps per trial, 24 processes for 90 minutes. The objective is the mean
+  absolute gap between the deterministic policy's target and the exact band policy, over 81
+  fractions in [0, 2] and 18 steps of the episode. Searched: rollout length, learning rate,
+  batch size, GAE lambda, entropy coefficient, initial action noise, and the control variate.
+  Each trial's seed is its number.
+- **Reproduce** with a fresh output directory:
+
+  ```bash
+  uv run python -m tp_final_rl.band_ppo hpo --steps 1000000 --timeout-minutes 90 --workers 24 --output-dir runs/2026-12-05_band_ppo_hpo
+  ```
+
+- **Result:** 1,692 trials, 381 completed and 1,311 pruned. An untrained policy scores 0.286.
+  The best trial scores 0.018: 240 steps per environment per update, learning rate 1.76e-3,
+  batch size 64, GAE lambda 0.889, entropy coefficient 8.3e-6, initial noise 0.286, control
+  variate on. The ten best trials all use the control variate, and nine of them 240-step
+  rollouts with learning rates between 1.8e-3 and 2.9e-3. Of the completed trials, 366 use the
+  control variate (best 0.018, median 0.084) and 15 don't (best 0.043, median 0.117).
+- **Conclusion:** PPO places the band within 2 pp in 1M steps, when the reward is stripped of
+  the market's shock. The control variate uses the shock, which a model-based agent that only
+  sees returns can't separate from the drift, so this result isn't bound by the learned-model
+  reference. The best score comes from one seed chosen among many, so it's optimistic. Next:
+  the best settings at every cost with three fresh seeds.
+
+### 2026-12-06_band_ppo_costs
+
+- **Commit:** `70e8552`. **Pull request:** #6.
+- **Goal:** Train the study's best settings at every cost with fresh seeds, to see whether the
+  band is learned and how it widens with the cost.
+- **Configuration:** The best settings of `2026-12-05_band_ppo_hpo`, constant learning rate
+  1.76e-3, `MONTHLY_TEN_YEARS` with a random initial fraction and the control variate. Costs
+  0, 0.1%, 0.25%, 0.5%, and 1%; seeds 11, 22, and 33; 10M steps per run, evaluated at 20
+  checkpoints.
+- **Reproduce** with a fresh output directory:
+
+  ```bash
+  uv run python -m tp_final_rl.band_ppo train --settings runs/2026-12-05_band_ppo_hpo/best.json --steps 10000000 --workers 15 --output-dir runs/2026-12-06_band_ppo_costs
+  ```
+
+- **Result:** Band error per run, lowest over the checkpoints and final. An untrained policy
+  scores about 0.29.
+
+  | Cost  | Lowest, seeds 11 / 22 / 33 | Final, seeds 11 / 22 / 33 |
+  | ----- | -------------------------- | ------------------------- |
+  | 0     | 0.022 / 0.025 / 0.015      | 0.500 / 0.061 / 0.054     |
+  | 0.1%  | 0.028 / 0.017 / 0.077      | 0.483 / 0.605 / 0.140     |
+  | 0.25% | 0.020 / 0.021 / 0.020      | 0.616 / 0.652 / 0.526     |
+  | 0.5%  | 0.034 / 0.072 / 0.055      | 0.073 / 0.175 / 0.212     |
+  | 1%    | 0.035 / 0.097 / 0.088      | 0.255 / 1.450 / 0.459     |
+
+  Ten of the fifteen runs jump within one checkpoint from an error below 0.25 to one of 0.5 or
+  more, between 3M and 9.5M steps. They land on a policy that holds only cash, one that
+  never trades, or one that always borrows to the limit, and most have not recovered by the
+  end.
+
+- **Conclusion:** The agent finds the band and then loses it: ten runs get within 4 pp of the
+  exact policy at some checkpoint, and three end within 8 pp. The settings were chosen at 1M
+  steps, and their constant learning rate is too large for a run ten times longer; this cause
+  is a hypothesis, tested in the next entry. The final policies of this run are not usable.
+
+### 2026-12-06_band_ppo_costs_lr_decay
+
+- **Commit:** `2983aba`, launched from its code before it was committed. **Pull
+  request:** #6.
+- **Goal:** Test whether lowering the learning rate during training removes the collapses of
+  `2026-12-06_band_ppo_costs`.
+- **Configuration:** As that entry, but the learning rate falls linearly from 1.76e-3 to zero,
+  in one step per checkpoint, and each run has 5M steps.
+- **Reproduce** with a fresh output directory:
+
+  ```bash
+  uv run python -m tp_final_rl.band_ppo train --settings runs/2026-12-05_band_ppo_hpo/best.json --steps 5000000 --decay-learning-rate --workers 15 --output-dir runs/2026-12-06_band_ppo_costs_lr_decay
+  ```
+
+- **Result:** Final band error, and the final targets at the first step from fractions 0 and 2,
+  which estimate the band's edges:
+
+  | Cost  | Exact band     | Seed 11               | Seed 22               | Seed 33               |
+  | ----- | -------------- | --------------------- | --------------------- | --------------------- |
+  | 0     | [0.500, 0.500] | 0.041, [0.542, 0.540] | 0.030, [0.466, 0.467] | 0.084, [0.579, 0.542] |
+  | 0.1%  | [0.463, 0.537] | 0.058, [0.322, 0.483] | 0.023, [0.541, 0.542] | 0.066, [0.374, 0.653] |
+  | 0.25% | [0.447, 0.553] | 0.059, [0.541, 0.600] | 0.038, [0.443, 0.619] | 0.092, [0.142, 0.512] |
+  | 0.5%  | [0.430, 0.570] | 0.105, [0.035, 0.665] | 0.269, [0.178, 1.004] | 0.123, [0.340, 0.752] |
+  | 1%    | [0.410, 0.591] | 0.550, [0.000, 0.000] | 0.461, [0.000, 1.593] | 0.100, [0.000, 0.683] |
+
+- **Conclusion:** The decay removes the late collapses: every run up to a 0.25% cost ends
+  within 10 pp of the exact policy, and the three without costs target between 0.47 and 0.58
+  against Merton's 0.50. It does not make the bands accurate. The learned band widens with the
+  cost much faster than the exact one, mostly on the buying side: at 0.5% and 1% the agent
+  buys too little or nothing from cash, and two of the three runs at 1% fail early. The cube
+  root law can't be read from these edges. Buying from cash costs now and pays back over the
+  rest of the episode, so the lower edge depends on the critic's long-horizon estimate; this
+  explanation has not been checked.
+
+### 2026-12-06_fixed_fraction_sweep
+
+- **Author:** Project team.
+- **Commit:** `6da6cd4` ([PR #8](https://github.com/jleonalderete/tp-final-rl/pull/8)).
+- **Goal:** Measure by simulation the mean annual log growth of holding a fixed risky fraction,
+  leveraged ones included, with enough sample to separate Merton's 50% from its neighbors.
+- **Configuration:** Default market without costs: `mu = 0.04`, `r = 0.02`, `sigma = 0.20`,
+  365 daily steps, `dt = 1/365`, borrowing at `r` up to 200%. Each fraction is rebalanced every
+  day. 97 fractions: 0% to 200% every 2.5%, plus 45% to 55% every 0.5%, all on the same paths.
+  20 seeds (0 to 19) with 5,000,000 one-year paths each, 100 million in total. Paths come in
+  chunks of 10,000 with their own generator, so results do not depend on the thread count. The
+  run took 1,056 s on 28 threads. Reproduce with:
+
+  ```bash
+  uv run python -m tp_final_rl.fixed_fraction --episodes 5000000 --output-dir runs/2026-12-06_fixed_fraction_sweep
+  ```
+
+- **Result:** The best fraction is 50% in all 20 seeds on the 2.5% grid. On the 0.5% grid it is
+  50% in 15 seeds, and 49.5% or 50.5% in the other five. That fits a 0.005 bp gap measured
+  with a 0.0045 bp standard error per seed. Pooled, 50% gives 2.50002% ± 0.20 bp. A parabola
+  fitted to the pooled means between 40% and 60% peaks at 50.001% ± 0.084 points, where the
+  interval comes from the spread across seeds. The daily model peaks at 50.000%. All 97 paired
+  differences contain both theoretical values, the continuous `-(a - 0.5)**2 * sigma**2 / 2` and
+  the exact daily expectation computed by quadrature, inside their 95% interval. Tables are in
+  `summary.csv` and `per_seed.csv`, and the peak estimates in `results.json`, all under
+  `runs/2026-12-06_fixed_fraction_sweep/`, together with the figure
+  `fixed_fraction_sweep.pdf`.
+
+  | Fraction | Mean (%) | 95% CI (bp) | Minus 50% (bp) | 95% CI (bp) | Continuous (bp) | Daily (bp) |
+  | -------: | -------: | ----------: | -------------: | ----------: | --------------: | ---------: |
+  |       0% |   2.0000 |      ± 0.00 |        -50.002 |     ± 0.196 |         -50.000 |    -49.999 |
+  |      25% |   2.3750 |      ± 0.10 |        -12.501 |     ± 0.098 |         -12.500 |    -12.499 |
+  |    47.5% |   2.4988 |      ± 0.19 |         -0.125 |     ± 0.010 |          -0.125 |     -0.125 |
+  |    49.5% |   2.5000 |      ± 0.19 |         -0.005 |     ± 0.002 |          -0.005 |     -0.005 |
+  |      50% |   2.5000 |      ± 0.20 |              0 |           0 |               0 |          0 |
+  |    50.5% |   2.5000 |      ± 0.20 |         -0.005 |     ± 0.002 |          -0.005 |     -0.005 |
+  |    52.5% |   2.4988 |      ± 0.21 |         -0.125 |     ± 0.010 |          -0.125 |     -0.125 |
+  |    57.5% |   2.4888 |      ± 0.23 |         -1.125 |     ± 0.029 |          -1.125 |     -1.125 |
+  |      75% |   2.3750 |      ± 0.29 |        -12.498 |     ± 0.098 |         -12.500 |    -12.499 |
+  |     100% |   2.0000 |      ± 0.39 |        -49.997 |     ± 0.196 |         -50.000 |    -49.999 |
+  |     150% |   0.4999 |      ± 0.59 |       -200.017 |     ± 0.392 |        -200.000 |   -200.022 |
+  |     200% |  -2.0013 |      ± 0.78 |       -450.134 |     ± 0.588 |        -450.000 |   -450.142 |
+
+- **Conclusion:** The simulation recovers Merton's fraction with a precision of about a tenth
+  of a percentage point, and matches the theoretical curve from 0% to 200%. Holding 100% earns
+  the same as the bond, and 200% loses 2% a year. The paired differences are almost noiseless
+  because, without costs, the gap between two fractions depends on the path almost only through
+  the final price, as `(a - 0.5) * sigma * W_T`. Their z-score is therefore close to
+  `1000 * |a - 0.5|` at this sample size. This curve is the reference against which the trained
+  agents' allocations are measured.
