@@ -1,19 +1,11 @@
 \section{Introducción}
 \label{sec:introduccion}
 
-% Entre media página y una página en total, tabla incluida.
-% Solo lo que hace falta para seguir el desarrollo sin saber finanzas.
-% Ojo con la letra pi: acá nombra la fracción riesgosa y en la materia nombra la política.
-% Aclaralo la primera vez que aparezca.
-
 \subsection{Asignación de Merton y criterio de Kelly}
 \label{sec:merton}
 
-% [Párrafo 1, 2 o 3 oraciones] Presentá los dos activos con un ejemplo de todos los días:
-% uno seguro que rinde una tasa fija r (un plazo fijo) y uno riesgoso que rinde más en promedio
-% pero se mueve (una acción).
-% Decí que el precio riesgoso sigue un movimiento browniano geométrico y remití a la ecuación.
-
+El activo seguro rinde una tasa $r$ sin sorpresas, como un plazo fijo; el riesgoso, como una acción, rinde $\mu > r$ en promedio con volatilidad $\sigma$.
+Su precio sigue un movimiento browniano geométrico: el retorno de cada paso se sortea de forma independiente de los anteriores (ecuación~\ref{eq:precios}).
 \begin{equation}
   \frac{S_{t+1}}{S_t} = \exp\!\left[\left(\mu - \tfrac{\sigma^2}{2}\right)\Delta t
     + \sigma\sqrt{\Delta t}\, z_t\right],
@@ -22,16 +14,12 @@
   \label{eq:precios}
 \end{equation}
 
-% [Párrafo 2] Qué maximiza el agente y por qué.
-% - Maximiza el logaritmo de la riqueza final, que equivale a maximizar la tasa de crecimiento
-%   compuesta.
-% - Intuición para contar: con poco en el activo riesgoso se crece lento; con demasiado, una mala
-%   racha hunde la riqueza y cuesta mucho recuperarla.
-% - Si se mantiene una fracción pi constante, la tasa de crecimiento esperada es la parábola de
-%   la ecuación de abajo. Su máximo es la fracción de Merton, que coincide con el criterio de
-%   Kelly. Citas: \citep{merton1969,kelly1956}.
-% - Con nuestros parámetros: (0.04 - 0.02) / 0.20^2 = 0.5.
-
+El agente maximiza el valor esperado del logaritmo de la riqueza final, que equivale a maximizar la tasa de crecimiento compuesta.
+El logaritmo importa: si se maximizara la riqueza esperada convendría poner todo en el activo riesgoso, pero ganar 50\% y después perder 50\% deja el 75\% de lo inicial, y el logaritmo cuenta esa asimetría.
+Si se mantiene una fracción constante $\pi$ en el activo riesgoso, la tasa de crecimiento esperada es la parábola de la ecuación~\eqref{eq:merton}.
+Su máximo es la fracción de Merton, que coincide con el criterio de Kelly \citep{merton1969,kelly1956}.
+En este informe $\pi$ nombra siempre esa fracción y nunca la política.
+Con nuestros parámetros, $\pi^* = (0.04 - 0.02)/0.20^2 = 0.5$.
 \begin{equation}
   g(\pi) = r + \pi(\mu - r) - \tfrac{1}{2}\sigma^2\pi^2,
   \qquad
@@ -41,35 +29,22 @@
   \label{eq:merton}
 \end{equation}
 
-% [Párrafo 3, el más importante de la introducción] Por qué este problema es difícil para RL.
-% - La parábola es casi plana cerca del máximo: quedarse en 25% en vez de 50% cuesta
-%   0.5 * 0.04 * 0.25^2 = 0.00125, o sea 12.5 puntos básicos de crecimiento por año.
-% - El ruido de la recompensa de un día con la mitad en el activo riesgoso es del orden de
-%   0.5 * 0.20 * sqrt(1/365) = 0.005.
-% - Pregunta para responder en el texto: ¿qué le pasa a un método que estima gradientes con
-%   muestras cuando la señal es tan chica frente al ruido? Es el hilo de todo el informe.
-% - Una oración sobre por qué la fracción óptima es constante: los retornos son independientes
-%   entre pasos y con utilidad logarítmica la mejor decisión de hoy no depende del futuro.
+La fracción óptima es constante porque los retornos son independientes entre pasos y, con utilidad logarítmica, la mejor decisión de hoy no depende del futuro.
+Lo que hace difícil el problema para un agente es que la parábola es casi plana cerca del máximo.
+Quedarse en 25\% en vez de 50\% cuesta 12.5 puntos básicos de crecimiento por año (un punto básico, pb, es 0.01\%).
+En cambio, la recompensa de un solo día con la mitad en el activo riesgoso tiene un desvío de unos 52 pb.
+Un método que estima gradientes con muestras recibe entonces una señal muy chica tapada por el ruido del mercado, que no depende de lo que el agente hace: es el hilo de todo el informe.
 
 \subsection{Costos de transacción y banda de no-transacción}
 \label{sec:banda}
 
-% [Párrafo 1] Qué es un costo proporcional, con un ejemplo: con c = 0.5%, mover 1000 pesos de
-% un activo al otro cuesta 5.
-% Por qué cambia el problema: sin costos conviene volver a 50% en cada paso; con costos cada
-% corrección se paga, y corregir desvíos chicos cuesta más de lo que rinde.
+Un costo proporcional $c$ es una comisión sobre el valor operado: con $c = 0.5\%$, mover 1000 pesos de un activo al otro cuesta 5.
+La fracción riesgosa se mueve sola cuando cambian los precios.
+Sin costos conviene volver a 50\% en cada paso; con costos cada corrección se paga, y corregir desvíos chicos cuesta más de lo que rinde, justamente porque la parábola es plana.
 
-% [Párrafo 2] Qué predice la teoría.
-% - La política óptima es una banda alrededor de pi*: adentro no se opera; afuera se opera lo
-%   justo para volver al borde más cercano, no al centro.
-%   Citas: \citep{magill1976,davis1990,shreve1994}.
-% - La banda se ensancha con el costo. Para costos chicos el semiancho crece como la raíz cúbica
-%   del costo (ecuación de abajo, con c el costo por lado): diez veces más costo da 2.15 veces
-%   más ancho. Citas: \citep{janecek2004,gerhold2014}.
-% - La fórmula supone tiempo continuo y horizonte infinito. Con horizonte finito la banda además
-%   depende del tiempo que queda: cerca del final una operación tiene menos tiempo para recuperar
-%   su costo y la banda se abre.
-
+La política óptima es entonces una banda alrededor de $\pi^*$: adentro no se opera, y afuera se opera lo justo para volver al borde más cercano, no al centro \citep{magill1976,davis1990,shreve1994}.
+La banda se ensancha con el costo: para costos chicos, en tiempo continuo y con horizonte infinito, el semiancho crece como la raíz cúbica del costo (ecuación~\ref{eq:raiz-cubica}): diez veces más costo da 2.15 veces más ancho \citep{janecek2004,gerhold2014}.
+Con horizonte finito la banda además depende del tiempo que queda: cerca del final una operación tiene menos tiempo para recuperar su costo y la banda se abre.
 \begin{equation}
   \text{semiancho} \approx \left(\tfrac{3}{2}\,(\pi^*)^2 (1 - \pi^*)^2\, c\right)^{1/3}.
   \label{eq:raiz-cubica}
@@ -78,74 +53,36 @@
 \subsection{Especificación del ambiente}
 \label{sec:ambiente}
 
-% Lo pide la consigna porque el ambiente lo construimos nosotros, sobre Gymnasium
-% \citep{towers2024}.
-
-% [Párrafo 1] Recorré un paso completo en orden, remitiendo a las ecuaciones:
-% 1. el agente observa (x_t, tiempo restante) y elige la fracción objetivo a_t;
-% 2. se opera hasta a_t y el costo se paga del activo seguro (ecuación del costo);
-% 3. se sortea el shock del mercado y crecen los dos activos;
-% 4. la recompensa es el logaritmo del crecimiento de la riqueza, costo incluido, y la fracción
-%    riesgosa queda corrida por el movimiento de los precios (ecuación de transición).
-
+El ambiente lo construimos nosotros sobre Gymnasium \citep{towers2024}.
+En cada paso el agente observa $(x_t, (H-t)/H)$, la fracción riesgosa antes de operar y el tiempo restante, y elige la fracción objetivo $a_t$.
+Se opera hasta $a_t$ y el costo se paga del activo seguro, lo que multiplica la riqueza por $W'_t/W_t$.
+Después se sortea el shock $z_t$ y crecen los dos activos.
+La recompensa es el logaritmo del crecimiento de la riqueza, costo incluido, y la fracción riesgosa queda corrida por el movimiento de los precios (ecuación~\ref{eq:transicion}, con $s_t = \operatorname{sign}(a_t - x_t)$).
 \begin{equation}
   \frac{W'_t}{W_t} = \frac{1 + c\,s_t x_t}{1 + c\,s_t a_t},
-  \qquad s_t = \operatorname{sign}(a_t - x_t).
-  \label{eq:costo}
-\end{equation}
-
-\begin{equation}
+  \quad
   G_t = a_t \frac{S_{t+1}}{S_t} + (1 - a_t)\frac{B_{t+1}}{B_t},
-  \qquad
+  \quad
   R_t = \log\frac{W'_t}{W_t} + \log G_t,
-  \qquad
+  \quad
   x_{t+1} = \frac{a_t}{G_t}\,\frac{S_{t+1}}{S_t}.
   \label{eq:transicion}
 \end{equation}
 
-% [Párrafo 2] Justificá cada decisión de diseño en una oración. Son las preguntas del oral.
-% - Observación: ¿por qué alcanza con (x_t, tiempo restante) para que el estado sea de Markov?
-%   La riqueza no hace falta: con recompensa logarítmica y costos proporcionales el problema no
-%   depende de su escala. Con costos, operar depende de dónde está la cartera, y con horizonte
-%   finito la banda depende del tiempo.
-% - Recompensa: las recompensas suman log(W_H / W_0), así que es densa sin reward shaping.
-% - Descuento: gamma = 1, porque la suma sin descuento es exactamente el objetivo.
-% - Fin del episodio: es terminación y no truncamiento, porque el horizonte es parte del
-%   problema. No se cobra una liquidación final.
-% - Acción: una fracción objetivo y no un monto a operar; no operar es elegir a_t = x_t.
+\emph{Observación:} con costos, operar cuesta según dónde está la cartera, y con horizonte finito la banda depende del tiempo; con esas dos variables el estado es de Markov.
+La riqueza no hace falta, porque con recompensa logarítmica y costos proporcionales el problema no depende de su escala.
+\emph{Recompensa:} las recompensas suman $\log(W_H/W_0)$, así que es densa sin \emph{reward shaping}.
+\emph{Descuento:} $\gamma = 1$, porque la suma sin descuento es exactamente el objetivo.
+\emph{Fin del episodio:} es terminación y no truncamiento, porque el horizonte es parte del problema; no se cobra una liquidación final, que agregaría un segundo efecto de borde.
+\emph{Acción:} una fracción objetivo y no un monto a operar; no operar es elegir $a_t = x_t$.
 
-\begin{table}[t]
-  \centering
-  \caption{Las dos configuraciones del ambiente, con tasas anuales.}
-  \label{tab:ambiente}
-  \begin{tabular}{lll}
-    \toprule
-    & Sin costos & Con costos \\
-    \midrule
-    Paso $\Delta t$ & un día, $1/365$ & un mes, $1/12$ \\
-    Horizonte $H$ & 365 pasos, un año & 120 pasos, diez años \\
-    Mercado & \multicolumn{2}{l}{$\mu = 0.04$, $r = 0.02$ y $\sigma = 0.20$, de modo que $\pi^* = 0.5$} \\
-    Observación & \multicolumn{2}{l}{$(x_t,\ (H - t)/H)$: fracción riesgosa antes de operar y tiempo restante} \\
-    Acción $a_t$ & fracción objetivo en $[0, 1]$ & fracción objetivo en $[0, 2]$ \\
-    Costo por lado $c$ & 0 & 0, 0.1\%, 0.25\%, 0.5\% y 1\% \\
-    Fracción inicial $x_0$ & 0 & uniforme en $[0, 2]$ al entrenar \\
-    Recompensa & \multicolumn{2}{l}{$R_t = \log(W_{t+1}/W_t)$, sin descuento} \\
-    Fin del episodio & \multicolumn{2}{l}{terminación en el paso $H$, sin liquidación final} \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-% [Párrafo 3] Las dos configuraciones de la tabla y por qué los experimentos con costos usan
-% pasos mensuales durante diez años. Datos de docs/environment.md:
-% - la señal por paso frente al ruido crece con sigma * sqrt(dt), unas 5.5 veces más con pasos
-%   mensuales: distinguir 45% de 50% pide unos 480 mil pasos mensuales contra 14.6 millones de
-%   pasos diarios;
-% - con un horizonte de un año domina el efecto del final: con c = 1% el semiancho exacto al
-%   inicio es 0.256 contra 0.098 de la teoría.
-% - La fracción inicial aleatoria existe para que el agente visite los dos lados de la banda;
-%   arrancando siempre en 0 casi nunca ve el borde de arriba.
-% - Explicá qué es apalancarse (invertir más de lo que se tiene, pidiendo prestado a la tasa r)
-%   y por qué permitimos hasta 2. La razón no está escrita en docs/environment.md: revisá el
-%   pull request 3 antes de afirmarla.
-
-% [Una oración] El ambiente tiene tests de la contabilidad y pasa el verificador de Gymnasium.
+Usamos dos configuraciones, las dos con $\mu = 0.04$, $r = 0.02$ y $\sigma = 0.20$ anuales.
+Sin costos, el paso es un día, el episodio dura un año ($H = 365$), la acción está en $[0, 1]$ y se arranca en $x_0 = 0$.
+Con costos, el paso es un mes, el episodio dura diez años ($H = 120$), la acción está en $[0, 2]$, el costo por lado $c$ es 0, 0.1\%, 0.25\%, 0.5\% o 1\%, y al entrenar $x_0$ se sortea uniforme en $[0, 2]$.
+Los pasos mensuales durante diez años tienen dos razones.
+La señal por paso frente al ruido crece con $\sigma\sqrt{\Delta t}$, unas 5.5 veces más con pasos mensuales: distinguir 45\% de 50\% pide unos 480 mil pasos mensuales contra 14.6 millones de pasos diarios.
+Y con un horizonte de un año domina el efecto del final: con $c = 1\%$ el semiancho exacto al inicio es 0.256 contra 0.098 de la teoría.
+La fracción inicial aleatoria existe para que el agente visite los dos lados de la banda.
+Una acción mayor que 1 es apalancarse: invertir más de lo que se tiene pidiendo prestado a la tasa $r$.
+El óptimo sigue en 0.5, así que el apalancamiento solo agranda el espacio que el agente explora; con tope en 2, quebrar exige una caída mayor al 50\% en un mes, de probabilidad del orden de $10^{-33}$.
+El ambiente tiene tests de su contabilidad y pasa el verificador de Gymnasium.

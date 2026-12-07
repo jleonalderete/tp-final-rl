@@ -31,7 +31,7 @@ The session is done when the frontier is empty: every branch of the design tree 
 
 ## In this repo
 
-- Before the first round, read what the plan touches: `docs/assignment.md` for what is graded and, for modeling decisions, `docs/course/README.md` and the files it points to. Hand long reading to a sub-agent.
-- Weigh every recommendation against what the assignment grades (problem formulation and diagnosis) and the time left before the deadlines in `AGENTS.md`.
+- Before the first round, read what the plan touches: `docs/assignment.md` for what is graded, including its deadlines. Hand long reading to a sub-agent.
+- Weigh every recommendation against what the assignment grades (problem formulation and diagnosis) and the time left before those deadlines.
 - Both members must defend every decision in the oral exam: give the reason behind each recommendation in plain terms, and what the main alternative would gain or lose.
 - Once the user confirms, close with the settled decisions, one line each with its reason. That list is the starting point for the Why and Decisions sections of the pull request.

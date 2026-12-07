@@ -1,10 +1,3 @@
-% Informe del proyecto final de Aprendizaje Reforzado.
-% Límite: 10 páginas, sin contar la declaración de uso de IA (arranca en página nueva al final).
-% Compilar desde la raíz del repo: tectonic report/main.tex
-%
-% Los comentarios de cada sección son la guía de escritura: qué contar en cada párrafo y de qué
-% corrida de docs/experiment-log.md sale cada número. Se borran a medida que se completa el texto.
-
 \documentclass[11pt,a4paper]{article}
 
 \usepackage{iftex}
@@ -15,26 +8,27 @@
   \usepackage{fontspec}
 \fi
 \usepackage[spanish,es-nodecimaldot,es-noshorthands,es-tabla]{babel}
-\usepackage[margin=2.5cm]{geometry}
+\usepackage[margin=2.2cm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage[font=small,skip=4pt]{caption}
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage[hidelinks]{hyperref}
 
 \graphicspath{{figures/}}
 
-% Nombre de una corrida de docs/experiment-log.md, con sus guiones bajos.
 \DeclareRobustCommand{\corrida}[1]{\texttt{\detokenize{#1}}}
 
 \title{Asignación óptima de cartera con aprendizaje por refuerzo:\\
   Merton, Kelly y la banda de no-transacción}
 \author{Joaquín León Alderete \and Santino Domato}
-\date{Aprendizaje Reforzado, Universidad de San Andrés\\Diciembre de 2026}
+\date{Aprendizaje Reforzado, Universidad de San Andrés. Diciembre de 2026}
 
 \begin{document}
 
 \maketitle
+\vspace{-3em}
 
 \input{sections/01-objectives}
 \input{sections/02-introduction}
@@ -42,8 +36,11 @@
 \input{sections/04-diagnostic-case}
 \input{sections/05-conclusions}
 
+{\footnotesize
+\setlength{\bibsep}{0pt}
 \bibliographystyle{plainnat}
 \bibliography{references}
+}
 
 \clearpage
 \input{sections/06-ai-declaration}

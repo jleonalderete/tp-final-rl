@@ -3,10 +3,9 @@
 ## Status and objective
 
 The environment allocates wealth between one risky asset and one risk-free asset. Its
-objective is expected logarithmic terminal wealth over a finite horizon. The initial,
-cost-free specification was accepted with Santino on 2026-11-15 for Sprint 1; its alternatives
-are recorded in [the sprint plan](sprint-01.md). Proportional transaction costs, leverage, and
-an exact dynamic-programming benchmark were added on 2026-12-05.
+objective is expected logarithmic terminal wealth over a finite horizon. The first
+specification had no costs. Proportional transaction costs, leverage, and an exact
+dynamic-programming benchmark were added later.
 
 The default configuration is the original one: daily steps over one year, no costs, and no
 leverage. The cost experiments use monthly steps over ten years, described
@@ -278,4 +277,4 @@ env.close()
 
 The [benchmark command](../README.md#reproduce-the-cost-free-benchmark) compares fixed policies
 on shared cost-free trajectories. The
-[experiment log](experiment-log.md#2026-12-02_merton_baseline) records its first run.
+[experiment log](experiment-log.md#merton_baseline) records its first run.
