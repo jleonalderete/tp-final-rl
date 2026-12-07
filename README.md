@@ -21,16 +21,6 @@ the rewards add up to the log of terminal wealth.
 
 Assignment: [`docs/assignment.md`](docs/assignment.md).
 
-## Deadlines
-
-| What                                                   | When         |
-| ------------------------------------------------------ | ------------ |
-| Report (up to 10 pages), code, and supporting material | Dec 6, 23:59 |
-| 15-minute oral defense                                 | Dec 14       |
-
-If the submission exceeds the campus size limit, only the report is uploaded, with a Google
-Drive link to the rest (code, runs, videos).
-
 ## Layout
 
 ```text
@@ -44,8 +34,6 @@ report/
 docs/
   assignment.md      the course's assignment, limited to what applies to this project
   experiment-log.md  run log: source for the report's Development section and diagnostic case
-  proposal.md        draft proposal for the scope beyond the minimum objectives
-  course/            compressed course notes: topics in order, assessments, map to this project
 runs/                training outputs: TensorBoard logs and checkpoints (not versioned)
 ```
 
@@ -72,7 +60,7 @@ tectonic report/main.tex             # builds report/main.pdf
 ### Reproduce the cost-free benchmark
 
 ```bash
-uv run python -m tp_final_rl.evaluate --episodes 10000 --grid-points 41 --seed 42 --output-dir runs/2026-12-02_merton_baseline
+uv run python -m tp_final_rl.evaluate --episodes 10000 --grid-points 41 --seed 42 --output-dir runs/merton_baseline
 ```
 
 Use a new output directory for each rerun. The evaluator compares constant daily targets on

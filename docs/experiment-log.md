@@ -13,9 +13,8 @@ diagnostic case study: every result that appears in the report needs an entry he
 Template:
 
 ```markdown
-### YYYY-MM-DD_<description>
+### <description>
 
-- **Author:**
 - **Commit:** short hash (PR #N)
 - **Goal:** the question the run answers or the hypothesis it tests.
 - **Configuration:** algorithm, hyperparameters, environment parameters, seeds.
@@ -38,9 +37,8 @@ growth gaps are measured in basis points of log growth over the episode.
 
 ## Runs
 
-### 2026-12-02_merton_baseline
+### merton_baseline
 
-- **Author:** Project team.
 - **Commit:** `547a6b90320817de0f4722ccf51ac2eb56c96562`.
 - **Goal:** Validate cost-free constant daily allocations against Merton and the expected return
   of the discrete model. Measure how well the simulation distinguishes neighboring fractions.
@@ -49,14 +47,14 @@ growth gaps are measured in basis points of log growth over the episode.
   steps, `dt = 1/365`, initial wealth 1, and an initial risky fraction of 0. Reproduce with:
 
   ```bash
-  uv run python -m tp_final_rl.evaluate --episodes 10000 --grid-points 41 --seed 42 --output-dir runs/2026-12-02_merton_baseline
+  uv run python -m tp_final_rl.evaluate --episodes 10000 --grid-points 41 --seed 42 --output-dir runs/merton_baseline
   ```
 
 - **Result:** The continuous and daily optima were both 50%. At 50%, the sample mean annual log
   growth was 2.6615% and the daily-model expectation was 2.5000%. The highest sample mean was
   2.6745% at 57.5%, selected descriptively from the same grid. The paired difference at 57.5%
   spans zero. Positive gaps below favor Merton. The raw data and summary are under
-  `runs/2026-12-02_merton_baseline/`. [Figure](../report/figures/merton_baseline.pdf).
+  `runs/merton_baseline/`. [Figure](../report/figures/merton_baseline.pdf).
 
   | Risky fraction | Merton minus policy (bp) | Pointwise 95% interval (bp) | Daily-model gap (bp) |
   | -------------- | -----------------------: | --------------------------: | -------------------: |
@@ -72,9 +70,8 @@ growth gaps are measured in basis points of log growth over the episode.
   suggests about 603,000 episodes for the half-width to match that gap at the observed variance.
   Use the numerical daily optimum as the reference when evaluating the agent.
 
-### 2026-12-02_ppo_piloto_11_212953
+### ppo_piloto_11_212953
 
-- **Author:** Project team.
 - **Commit:** `322b03b`, verified against the checkout recorded in the local reflog at launch.
 - **Goal:** Check the first PPO training run and inspect the allocation learned from the 25%
   deterministic initialization.
@@ -83,7 +80,7 @@ growth gaps are measured in basis points of log growth over the episode.
   per-episode seeds drawn with `default_rng(20261204).integers(0, 2**32, size=256)`.
 
   ```powershell
-  uv run python -m tp_final_rl.train --seeds 11 --steps 100000 --output-dir runs/2026-12-02_ppo_piloto_11_212953
+  uv run python -m tp_final_rl.train --seeds 11 --steps 100000 --output-dir runs/ppo_piloto_11_212953
   ```
 
 - **Result:** Training took about 106 seconds. The final policy targeted 14.82% at reset and
@@ -103,9 +100,8 @@ growth gaps are measured in basis points of log growth over the episode.
   had a wide interval. The final actions and model-based regret show a clear allocation error.
   The checkpoint logs of the next run will show when the policy moves away from Merton.
 
-### 2026-12-02_ppo_one_day_11
+### ppo_one_day_11
 
-- **Author:** Project team.
 - **Commit:** `87e2ec593e88b3e6bf5718abd293fef25b78cb47`.
 - **Goal:** Check whether the allocation error seen in the annual pilot also appears when each
   episode has one decision and the policy starts each decision from the same observation.
@@ -114,7 +110,7 @@ growth gaps are measured in basis points of log growth over the episode.
   paths from evaluation seed `20261202`. The final test used 1,024 paths from seed `20261203`.
 
   ```powershell
-  uv run python -m tp_final_rl.train --seeds 11 --steps 100000 --horizon 1 --output-dir runs/2026-12-02_ppo_one_day_11
+  uv run python -m tp_final_rl.train --seeds 11 --steps 100000 --horizon 1 --output-dir runs/ppo_one_day_11
   ```
 
 - **Result:** Training took about 93 seconds. The final deterministic target was 15.38%, a
@@ -138,9 +134,8 @@ growth gaps are measured in basis points of log growth over the episode.
   remains open. The next planned comparison changes the rollout length from 1,000 to 5,000
   steps while matching the total step budget and training seeds.
 
-### 2026-12-02_ppo_one_day_rollout_comparison
+### ppo_one_day_rollout_comparison
 
-- **Author:** Project team.
 - **Commit:** `e9229104c9656039311bb22e526adbd9c5f16328`.
 - **Goal:** Test whether collecting more experience before each PPO update brings the policy
   closer to the 50% allocation in the one-day probe.
@@ -152,8 +147,8 @@ growth gaps are measured in basis points of log growth over the episode.
   finished in about 5 minutes and 23 seconds each.
 
   ```powershell
-  uv run --locked python -m tp_final_rl.train --seeds 11 22 33 --steps 100000 --horizon 1 --rollout-steps 1000 --output-dir runs/2026-12-02_ppo_one_day_rollout_comparison/rollout_1000
-  uv run --locked python -m tp_final_rl.train --seeds 11 22 33 --steps 100000 --horizon 1 --rollout-steps 5000 --output-dir runs/2026-12-02_ppo_one_day_rollout_comparison/rollout_5000
+  uv run --locked python -m tp_final_rl.train --seeds 11 22 33 --steps 100000 --horizon 1 --rollout-steps 1000 --output-dir runs/ppo_one_day_rollout_comparison/rollout_1000
+  uv run --locked python -m tp_final_rl.train --seeds 11 22 33 --steps 100000 --horizon 1 --rollout-steps 5000 --output-dir runs/ppo_one_day_rollout_comparison/rollout_5000
   ```
 
 - **Result:** The final allocations and mean absolute errors (MAE) at the 90,000- and
@@ -175,9 +170,8 @@ growth gaps are measured in basis points of log growth over the episode.
   missed the agreed 5 pp tolerance at the final test. The mixed result leaves the 1,000-step
   rollout as the default for the annual environment.
 
-### 2026-12-02_ppo_one_day_5000_500k_seed11
+### ppo_one_day_5000_500k_seed11
 
-- **Author:** Project team.
 - **Commit:** `f67e86c2db4eb35ec5d6d1e27173281c31553755`.
 - **Goal:** Measure whether a longer training budget brings seed 11 closer to Merton in the
   one-day environment.
@@ -186,7 +180,7 @@ growth gaps are measured in basis points of log growth over the episode.
   100,000 steps of checkpoint metrics exactly match seed 11 of the preceding 5,000-step arm.
 
   ```powershell
-  uv run --locked python -m tp_final_rl.train --seeds 11 --steps 500000 --horizon 1 --rollout-steps 5000 --output-dir runs/2026-12-02_ppo_one_day_5000_500k_seed11
+  uv run --locked python -m tp_final_rl.train --seeds 11 --steps 500000 --horizon 1 --rollout-steps 5000 --output-dir runs/ppo_one_day_5000_500k_seed11
   ```
 
 - **Result:** Training took about 460 seconds. The target rose from 26.94% at step 100,000 to
@@ -198,9 +192,8 @@ growth gaps are measured in basis points of log growth over the episode.
 - **Conclusion:** The additional 400,000 steps brought seed 11 closer to Merton. The closest
   checkpoint remained 13.26 percentage points from 50%, outside the agreed 5-point tolerance.
 
-### 2026-12-02_ppo_one_day_500k_rollout_comparison
+### ppo_one_day_500k_rollout_comparison
 
-- **Author:** Project team.
 - **Commit:** `01dcab1ac0dc954645931a6c42ad446bfde209d7` for the five new runs. Seed 11 with
   5,000-step rollouts comes from the preceding 500,000-step run at `f67e86c`. The source code
   and locked dependencies are identical between those commits.
@@ -212,8 +205,8 @@ growth gaps are measured in basis points of log growth over the episode.
   for the two new 5,000-step runs.
 
   ```powershell
-  uv run --locked python -m tp_final_rl.train --seeds 11 22 33 --steps 500000 --horizon 1 --rollout-steps 1000 --output-dir runs/2026-12-02_ppo_one_day_500k_rollout_comparison/rollout_1000
-  uv run --locked python -m tp_final_rl.train --seeds 22 33 --steps 500000 --horizon 1 --rollout-steps 5000 --output-dir runs/2026-12-02_ppo_one_day_500k_rollout_comparison/rollout_5000
+  uv run --locked python -m tp_final_rl.train --seeds 11 22 33 --steps 500000 --horizon 1 --rollout-steps 1000 --output-dir runs/ppo_one_day_500k_rollout_comparison/rollout_1000
+  uv run --locked python -m tp_final_rl.train --seeds 22 33 --steps 500000 --horizon 1 --rollout-steps 5000 --output-dir runs/ppo_one_day_500k_rollout_comparison/rollout_5000
   ```
 
 - **Result:** The final allocations and the mean absolute errors (MAE) across the
@@ -236,7 +229,7 @@ growth gaps are measured in basis points of log growth over the episode.
   in that condition. The longer budget and larger rollout improved this one-day probe, and
   recovery across seeds remains unresolved.
 
-### 2026-12-05_paired_updates
+### paired_updates
 
 - **Commit:** `e03a32a6165daa63ef0c9044e5e68f8b118abede`, clean working tree at launch.
 - **Question:** Does market noise send individual PPO updates away from the 50% optimum?
@@ -250,7 +243,7 @@ growth gaps are measured in basis points of log growth over the episode.
 
   ```powershell
   foreach ($seed in 11, 22, 33) {
-      uv run --locked python -m tp_final_rl.train --diagnose-updates --horizon 1 --steps 500000 --rollout-steps 1000 --seeds $seed --output-dir "runs/2026-12-05_paired_updates/run_$seed"
+      uv run --locked python -m tp_final_rl.train --diagnose-updates --horizon 1 --steps 500000 --rollout-steps 1000 --seeds $seed --output-dir "runs/paired_updates/run_$seed"
   }
   ```
 
@@ -285,7 +278,7 @@ growth gaps are measured in basis points of log growth over the episode.
   (500 paired updates), `update_periods.csv` (all three prespecified windows),
   `paired_updates.pdf`, the evaluation checkpoints and the final model.
 
-### 2026-12-05_two_shock_training
+### two_shock_training
 
 - **Commit:** `d6feb575d46389bc6cc2d87ecc11ac941f43b260`, clean working tree at launch.
 - **Goal:** Test whether pairing opposite market innovations during one-day training improves
@@ -299,12 +292,12 @@ growth gaps are measured in basis points of log growth over the episode.
 - **Launch:** One background worker runs both conditions for seed 11, then 22, then 33.
   Each run writes its own checkpoints and final model. The worker records job status,
   final allocation, final error and the three-checkpoint criterion in
-  `runs/2026-12-05_two_shock_training/status.json`. To reproduce in a fresh output directory:
+  `runs/two_shock_training/status.json`. To reproduce in a fresh output directory:
 
   ```powershell
   foreach ($seed in 11, 22, 33) {
       foreach ($mode in "antithetic", "independent") {
-          uv run --locked python -m tp_final_rl.train --seeds $seed --horizon 1 --reward-mode $mode --steps 500000 --rollout-steps 1000 --output-dir "runs/2026-12-05_two_shock_training/${mode}_${seed}"
+          uv run --locked python -m tp_final_rl.train --seeds $seed --horizon 1 --reward-mode $mode --steps 500000 --rollout-steps 1000 --output-dir "runs/two_shock_training/${mode}_${seed}"
       }
   }
   ```
@@ -330,7 +323,7 @@ growth gaps are measured in basis points of log growth over the episode.
   This result establishes recovery within tolerance for the three tested seeds on the one-day
   cost-free probe. Annual episodes and transaction costs require separate evaluation.
 
-### 2026-12-05_annual_shock_comparison
+### annual_shock_comparison
 
 - **Commit:** `7ebeb81e891a98b806dae889540c9a94c58b9d80`, clean working tree at launch.
 - **Question:** Does daily antithetic reward averaging recover Merton over a 365-day episode
@@ -352,7 +345,7 @@ growth gaps are measured in basis points of log growth over the episode.
 
   ```powershell
   foreach ($mode in "single", "independent", "antithetic") {
-      uv run --locked python -m tp_final_rl.train --horizon 365 --steps 500000 --rollout-steps 1000 --reward-mode $mode --seeds 11 22 33 --eval-every 10000 --eval-episodes 128 --test-episodes 1024 --output-dir "runs/2026-12-05_annual_shock_comparison/$mode"
+      uv run --locked python -m tp_final_rl.train --horizon 365 --steps 500000 --rollout-steps 1000 --reward-mode $mode --seeds 11 22 33 --eval-every 10000 --eval-episodes 128 --test-episodes 1024 --output-dir "runs/annual_shock_comparison/$mode"
   }
   ```
 
@@ -372,7 +365,7 @@ growth gaps are measured in basis points of log growth over the episode.
   zero. The matched-path results and intervals are in `results.md` and `comparison.csv`
   under the run directory. The learning curves are in `allocation_error.png`.
 
-### 2026-12-05_annual_actor_time
+### annual_actor_time
 
 - **Commit:** `8c024e1a6e0739dac26470f69cc9720f6180c7b7`, clean working tree at launch.
 - **Question:** Does hiding remaining time from the actor help PPO recover the 50% allocation
@@ -391,7 +384,7 @@ growth gaps are measured in basis points of log growth over the episode.
 
   ```powershell
   foreach ($seed in 11, 22, 33) {
-      uv run --locked python -m tp_final_rl.train --hide-actor-time --reward-mode antithetic --horizon 365 --steps 500000 --seeds $seed --rollout-steps 1000 --eval-every 10000 --eval-episodes 128 --test-episodes 1024 --output-dir "runs/2026-12-05_annual_actor_time/run_$seed"
+      uv run --locked python -m tp_final_rl.train --hide-actor-time --reward-mode antithetic --horizon 365 --steps 500000 --seeds $seed --rollout-steps 1000 --eval-every 10000 --eval-episodes 128 --test-episodes 1024 --output-dir "runs/annual_actor_time/run_$seed"
   }
   ```
 
@@ -411,7 +404,7 @@ growth gaps are measured in basis points of log growth over the episode.
   level still depended on the training seed. See `results.md` and `comparison.csv` in the
   run directory for paired annual log-growth intervals and checkpoint errors.
 
-### 2026-12-05_annual_stronger_signal
+### annual_stronger_signal
 
 - **Commit:** `0813625a33d372a53dcb3b7da1d4736cd169cfc7`.
 - **Question:** Can PPO recover the 50% allocation across seeds when the market provides a
@@ -424,12 +417,12 @@ growth gaps are measured in basis points of log growth over the episode.
   shocks at the new calibration. The final test uses the same standardized innovations in
   both markets. Check daily allocation MAE against the 5 pp tolerance at 490,000 and
   500,000 steps and on the final test. The batch writes status and comparison artifacts
-  under `runs/2026-12-05_annual_stronger_signal/`.
+  under `runs/annual_stronger_signal/`.
 - **Reproduce** with a fresh output directory:
 
   ```powershell
   foreach ($seed in 11, 22, 33) {
-      uv run --locked python -m tp_final_rl.train --mu 0.10 --sigma 0.40 --horizon 365 --hide-actor-time --reward-mode antithetic --seeds $seed --steps 500000 --output-dir "runs/2026-12-05_annual_stronger_signal/run_$seed"
+      uv run --locked python -m tp_final_rl.train --mu 0.10 --sigma 0.40 --horizon 365 --hide-actor-time --reward-mode antithetic --seeds $seed --steps 500000 --output-dir "runs/annual_stronger_signal/run_$seed"
   }
   ```
 
@@ -449,7 +442,7 @@ growth gaps are measured in basis points of log growth over the episode.
   for annual log growth versus Merton included zero in the new market.
   Per-seed metrics and checkpoint comparisons are in `results.md` and `comparison.csv`.
 
-### 2026-12-05_sac_comparison
+### sac_comparison
 
 - **Commit:** `7dccb4ab86b3ca7b8481207ef2cef692bf1e5491`, clean at launch.
 - **Pull request:** [#4](https://github.com/jleonalderete/tp-final-rl/pull/4).
@@ -468,8 +461,8 @@ growth gaps are measured in basis points of log growth over the episode.
 - **Reproduce** with fresh output directories:
 
   ```powershell
-  uv run --locked python -m tp_final_rl.train --algorithm sac --horizon 1 --reward-mode antithetic --seeds 11 22 33 --steps 500000 --output-dir runs/2026-12-05_sac_one_day
-  uv run --locked python -m tp_final_rl.train --algorithm sac --horizon 365 --hide-actor-time --reward-mode antithetic --seeds 11 22 33 --steps 500000 --output-dir runs/2026-12-05_sac_annual
+  uv run --locked python -m tp_final_rl.train --algorithm sac --horizon 1 --reward-mode antithetic --seeds 11 22 33 --steps 500000 --output-dir runs/sac_one_day
+  uv run --locked python -m tp_final_rl.train --algorithm sac --horizon 365 --hide-actor-time --reward-mode antithetic --seeds 11 22 33 --steps 500000 --output-dir runs/sac_annual
   ```
 
 - **Results:** All six runs completed. Every seed met the 5 pp criterion at both late
@@ -488,7 +481,7 @@ growth gaps are measured in basis points of log growth over the episode.
   zero. This comparison matches the number of market decisions across the tested
   configurations. SAC and PPO use different training updates and exploration settings.
 
-### 2026-12-05_sac_cost_overnight
+### sac_cost_overnight
 
 - **Commit:** `51305455b79c40b061bacd8fc8d7528616c8ce9a`, clean at launch.
 - **Pull request:** [#5](https://github.com/jleonalderete/tp-final-rl/pull/5).
@@ -509,12 +502,12 @@ growth gaps are measured in basis points of log growth over the episode.
   foreach ($cost in 0.005, 0.001, 0.01) {
       foreach ($seed in 11, 22, 33) {
           $basisPoints = [int]($cost * 10000)
-          uv run --locked python -m tp_final_rl.train_costs --cost $cost --seed $seed --steps 500000 --output-dir "runs/2026-12-05_sac_cost_overnight/cost_${basisPoints}bp_seed_$seed"
+          uv run --locked python -m tp_final_rl.train_costs --cost $cost --seed $seed --steps 500000 --output-dir "runs/sac_cost_overnight/cost_${basisPoints}bp_seed_$seed"
       }
   }
   ```
 
-- **Results:** All nine runs completed at 02:55 on December 6, Argentina time. The table
+- **Results:** All nine runs completed. The table
   reports means across three seeds. Early inaction is the share of grid points inside
   the benchmark's initial band where the target differs from the current fraction by at
   most 0.5 percentage points. Growth differences are in basis points over ten years.
@@ -537,7 +530,7 @@ growth gaps are measured in basis points of log growth over the episode.
   last decision. Eight of nine paired 95% growth intervals against the benchmark
   included zero. Seed 11 at 0.1% had a positive benchmark advantage.
 
-### 2026-12-06_ppo_cost_comparison
+### ppo_cost_comparison
 
 - **Commit:** `a768a6a160e3ca6cfdefff13e591054e1714047a`, clean at launch.
 - **Pull request:** [#5](https://github.com/jleonalderete/tp-final-rl/pull/5).
@@ -550,14 +543,14 @@ growth gaps are measured in basis points of log growth over the episode.
   target given the 200% maximum risky fraction.
 - **Evaluation:** Use the same grid, approximate inaction threshold, benchmark and
   comparison policies as the SAC runs. The batch records its progress and final
-  metrics in `runs/2026-12-06_ppo_cost_comparison/`.
+  metrics in `runs/ppo_cost_comparison/`.
 - **Reproduce** in fresh output directories:
 
   ```powershell
   foreach ($cost in 0.005, 0.001, 0.01) {
       foreach ($seed in 11, 22, 33) {
           $basisPoints = [int]($cost * 10000)
-          uv run --locked python -m tp_final_rl.train_costs --algorithm ppo --cost $cost --seed $seed --steps 500000 --output-dir "runs/2026-12-06_ppo_cost_comparison/cost_${basisPoints}bp_seed_$seed"
+          uv run --locked python -m tp_final_rl.train_costs --algorithm ppo --cost $cost --seed $seed --steps 500000 --output-dir "runs/ppo_cost_comparison/cost_${basisPoints}bp_seed_$seed"
       }
   }
   ```
@@ -582,7 +575,7 @@ growth gaps are measured in basis points of log growth over the episode.
   group. All nine final model archives, test rows and action grids were verified. The
   batch status and `comparison.csv` were reconstructed from those files.
 
-### 2026-12-06_capital_iq_policy_stress
+### capital_iq_policy_stress
 
 - **Source:** Repository revision `ea1588a`. The SAC and PPO checkpoints came from
   `5130545` and `a768a6a`, respectively, both from [PR #5](https://github.com/jleonalderete/tp-final-rl/pull/5).
@@ -618,9 +611,8 @@ growth gaps are measured in basis points of log growth over the episode.
 - **Artifacts:** The run directory contains the evaluator, per-company decisions,
   per-seed metrics, averages across seeds and TensorBoard scalars.
 
-### 2026-12-05_learned_model_planning
+### learned_model_planning
 
-- **Author:** Joaquín, with Claude Code.
 - **Commit:** `70e8552` (PR #6).
 - **Goal:** Measure how many observed returns a model-based agent needs to plan a band close to
   the exact one, as the reference for the model-free runs with costs.
@@ -632,7 +624,7 @@ growth gaps are measured in basis points of log growth over the episode.
 - **Reproduce** with a fresh output directory:
 
   ```bash
-  uv run python -m tp_final_rl.learned_model --workers 24 --output-dir runs/2026-12-05_learned_model_planning
+  uv run python -m tp_final_rl.learned_model --workers 24 --output-dir runs/learned_model_planning
   ```
 
 - **Result:** The exact band at the start is [0.430, 0.570]. Mean absolute errors and losses of
@@ -653,7 +645,7 @@ growth gaps are measured in basis points of log growth over the episode.
   the reference for PPO: a model-free agent that needs many more steps is paying for
   something other than the market's noise. Next: the PPO study at the same cost.
 
-### 2026-12-05_band_ppo_hpo
+### band_ppo_hpo
 
 - **Commit:** `70e8552`. **Pull request:** #6.
 - **Goal:** Find PPO hyperparameters that learn the no-trade band at one cost, to reuse at the
@@ -668,7 +660,7 @@ growth gaps are measured in basis points of log growth over the episode.
 - **Reproduce** with a fresh output directory:
 
   ```bash
-  uv run python -m tp_final_rl.band_ppo hpo --steps 1000000 --timeout-minutes 90 --workers 24 --output-dir runs/2026-12-05_band_ppo_hpo
+  uv run python -m tp_final_rl.band_ppo hpo --steps 1000000 --timeout-minutes 90 --workers 24 --output-dir runs/band_ppo_hpo
   ```
 
 - **Result:** 1,692 trials, 381 completed and 1,311 pruned. An untrained policy scores 0.286.
@@ -683,19 +675,19 @@ growth gaps are measured in basis points of log growth over the episode.
   reference. The best score comes from one seed chosen among many, so it's optimistic. Next:
   the best settings at every cost with three fresh seeds.
 
-### 2026-12-06_band_ppo_costs
+### band_ppo_costs
 
 - **Commit:** `70e8552`. **Pull request:** #6.
 - **Goal:** Train the study's best settings at every cost with fresh seeds, to see whether the
   band is learned and how it widens with the cost.
-- **Configuration:** The best settings of `2026-12-05_band_ppo_hpo`, constant learning rate
+- **Configuration:** The best settings of `band_ppo_hpo`, constant learning rate
   1.76e-3, `MONTHLY_TEN_YEARS` with a random initial fraction and the control variate. Costs
   0, 0.1%, 0.25%, 0.5%, and 1%; seeds 11, 22, and 33; 10M steps per run, evaluated at 20
   checkpoints.
 - **Reproduce** with a fresh output directory:
 
   ```bash
-  uv run python -m tp_final_rl.band_ppo train --settings runs/2026-12-05_band_ppo_hpo/best.json --steps 10000000 --workers 15 --output-dir runs/2026-12-06_band_ppo_costs
+  uv run python -m tp_final_rl.band_ppo train --settings runs/band_ppo_hpo/best.json --steps 10000000 --workers 15 --output-dir runs/band_ppo_costs
   ```
 
 - **Result:** Band error per run, lowest over the checkpoints and final. An untrained policy
@@ -719,18 +711,18 @@ growth gaps are measured in basis points of log growth over the episode.
   steps, and their constant learning rate is too large for a run ten times longer; this cause
   is a hypothesis, tested in the next entry. The final policies of this run are not usable.
 
-### 2026-12-06_band_ppo_costs_lr_decay
+### band_ppo_costs_lr_decay
 
 - **Commit:** `2983aba`, launched from its code before it was committed. **Pull
   request:** #6.
 - **Goal:** Test whether lowering the learning rate during training removes the collapses of
-  `2026-12-06_band_ppo_costs`.
+  `band_ppo_costs`.
 - **Configuration:** As that entry, but the learning rate falls linearly from 1.76e-3 to zero,
   in one step per checkpoint, and each run has 5M steps.
 - **Reproduce** with a fresh output directory:
 
   ```bash
-  uv run python -m tp_final_rl.band_ppo train --settings runs/2026-12-05_band_ppo_hpo/best.json --steps 5000000 --decay-learning-rate --workers 15 --output-dir runs/2026-12-06_band_ppo_costs_lr_decay
+  uv run python -m tp_final_rl.band_ppo train --settings runs/band_ppo_hpo/best.json --steps 5000000 --decay-learning-rate --workers 15 --output-dir runs/band_ppo_costs_lr_decay
   ```
 
 - **Result:** Final band error, and the final targets at the first step from fractions 0 and 2,
@@ -753,9 +745,8 @@ growth gaps are measured in basis points of log growth over the episode.
   rest of the episode, so the lower edge depends on the critic's long-horizon estimate; this
   explanation has not been checked.
 
-### 2026-12-06_fixed_fraction_sweep
+### fixed_fraction_sweep
 
-- **Author:** Project team.
 - **Commit:** `6da6cd4` ([PR #8](https://github.com/jleonalderete/tp-final-rl/pull/8)).
 - **Goal:** Measure by simulation the mean annual log growth of holding a fixed risky fraction,
   leveraged ones included, with enough sample to separate Merton's 50% from its neighbors.
@@ -767,7 +758,7 @@ growth gaps are measured in basis points of log growth over the episode.
   run took 1,056 s on 28 threads. Reproduce with:
 
   ```bash
-  uv run python -m tp_final_rl.fixed_fraction --episodes 5000000 --output-dir runs/2026-12-06_fixed_fraction_sweep
+  uv run python -m tp_final_rl.fixed_fraction --episodes 5000000 --output-dir runs/fixed_fraction_sweep
   ```
 
 - **Result:** The best fraction is 50% in all 20 seeds on the 2.5% grid. On the 0.5% grid it is
@@ -778,7 +769,7 @@ growth gaps are measured in basis points of log growth over the episode.
   differences contain both theoretical values, the continuous `-(a - 0.5)**2 * sigma**2 / 2` and
   the exact daily expectation computed by quadrature, inside their 95% interval. Tables are in
   `summary.csv` and `per_seed.csv`, and the peak estimates in `results.json`, all under
-  `runs/2026-12-06_fixed_fraction_sweep/`, together with the figure
+  `runs/fixed_fraction_sweep/`, together with the figure
   `fixed_fraction_sweep.pdf`.
 
   | Fraction | Mean (%) | 95% CI (bp) | Minus 50% (bp) | 95% CI (bp) | Continuous (bp) | Daily (bp) |
@@ -804,7 +795,7 @@ growth gaps are measured in basis points of log growth over the episode.
   `1000 * |a - 0.5|` at this sample size. This curve is the reference against which the trained
   agents' allocations are measured.
 
-### 2026-12-06_td3_cost_comparison
+### td3_cost_comparison
 
 - **Commit:** `fc92ba9`, clean at launch.
 - **Pull request:** [#9](https://github.com/jleonalderete/tp-final-rl/pull/9), stacked on
@@ -814,7 +805,7 @@ growth gaps are measured in basis points of log growth over the episode.
   move, which may make it hard to learn to stay still. TD3 learns a deterministic policy
   and explores with noise added outside it.
 - **Configuration:** The environment, seeds, decision budget, control variate, randomized
-  initial fractions and 512 test paths of `2026-12-05_sac_cost_overnight`. Costs of 0.1%,
+  initial fractions and 512 test paths of `sac_cost_overnight`. Costs of 0.1%,
   0.5% and 1% per side, plus 0% as a control against Merton's 50%. Seeds 11, 22 and 33, so
   12 runs of 500,000 decisions. TD3 copies every setting it shares with SAC: two 32-unit
   hidden layers, undiscounted returns, the training reward multiplier of 1,000, batches of
@@ -843,7 +834,7 @@ growth gaps are measured in basis points of log growth over the episode.
   for cost in 0 0.001 0.005 0.01; do
       for seed in 11 22 33; do
           bp=$(python -c "print(round($cost * 10000))")
-          uv run --locked python -m tp_final_rl.train_costs --algorithm td3 --cost "$cost" --seed "$seed" --steps 500000 --output-dir "runs/2026-12-06_td3_cost_comparison/cost_${bp}bp_seed_$seed" &
+          uv run --locked python -m tp_final_rl.train_costs --algorithm td3 --cost "$cost" --seed "$seed" --steps 500000 --output-dir "runs/td3_cost_comparison/cost_${bp}bp_seed_$seed" &
       done
   done
   wait
@@ -902,7 +893,7 @@ growth gaps are measured in basis points of log growth over the episode.
   mean metrics; each run directory holds `config.json`, `eval.csv`, `test.csv`,
   `policy_grid.csv`, TensorBoard logs and `model.zip`.
 
-### 2026-12-06_band_cloning
+### band_cloning
 
 - **Commit:** `173816c`. **Pull request:** [#10](https://github.com/jleonalderete/tp-final-rl/pull/10).
 - **Goal:** Find out whether the 32x32 actor that PPO uses can represent the exact band policy
@@ -926,13 +917,13 @@ growth gaps are measured in basis points of log growth over the episode.
 - **Reproduce** with a fresh output directory:
 
   ```bash
-  uv run python -m tp_final_rl.band_cloning clone --workers 4 --output-dir runs/2026-12-06_band_cloning
-  uv run python -m tp_final_rl.band_cloning clone --hidden-units 32 --workers 12 --output-dir runs/2026-12-06_band_cloning_32x32
+  uv run python -m tp_final_rl.band_cloning clone --workers 4 --output-dir runs/band_cloning
+  uv run python -m tp_final_rl.band_cloning clone --hidden-units 32 --workers 12 --output-dir runs/band_cloning_32x32
   ```
 
 - **Change of plan:** the full sweep, widest networks first, ran on a loaded machine and would
   not reach 32x32 before the submission. The twelve 32x32 runs were launched separately from
-  the same commit, into `runs/2026-12-06_band_cloning_32x32`. The full sweep finished later;
+  the same commit, into `runs/band_cloning_32x32`. The full sweep finished later;
   its twelve 32x32 runs give exactly the same three measures as the separate ones, so the table
   shows them once.
 - **Result:** Gaps in percentage points, mean ± standard deviation over the three seeds (band
@@ -958,7 +949,7 @@ growth gaps are measured in basis points of log growth over the episode.
 
 - **Conclusion:** The prediction holds for 32x32: the band error is below 0.5 pp at every cost
   and seed (at most 0.32 pp), against 10.5 to 26.9 pp for the final PPO policies at 0.5% in
-  `2026-12-06_band_ppo_costs_lr_decay`, and the gap near the edges is two to seven times the
+  `band_ppo_costs_lr_decay`, and the gap near the edges is two to seven times the
   mean gap. The largest gap, up to 2.4 pp, has not been
   located; that it sits at a kink is likely but unchecked. The 32x32 network can represent the
   band, so PPO's error comes from the learning signal, not from the architecture. Neither 64x64 nor
@@ -966,34 +957,8 @@ growth gaps are measured in basis points of log growth over the episode.
   fixed number of iterations, not pure capacity: wider networks may need more iterations. The
   regression is the best fit, not what reinforcement learning can reach.
 
-### 2026-12-06_band_cloning_ppo
+### discrete_value_agents
 
-- **Commit:** `173816c`. **Pull request:** [#10](https://github.com/jleonalderete/tp-final-rl/pull/10). **Not run yet.**
-- **Goal:** Find out whether PPO keeps the band when it starts on it, to tell "PPO doesn't find
-  the band" apart from "PPO doesn't keep it".
-- **Configuration:** Cost 0.5%, seeds 11, 22, and 33. The actor starts from the 32x32 network
-  cloned with the same seed in `2026-12-06_band_cloning`; the critic starts untrained. First
-  only the critic trains, with the actor and its noise frozen, in chunks of 19,200 steps, until
-  its squared error on the latest rollout has not dropped by 5% from its best value in 3 chunks
-  in a row, or after 50 chunks; the steps used are saved in each run's `warmup.json`. Then PPO
-  with the settings of `2026-12-05_band_ppo_hpo`, the learning rate falling linearly to zero,
-  for 2M steps. Initial noise 0.286, as in those settings, and 0.05. Band error at 20
-  checkpoints, the first one right after the warm-up, before any PPO update.
-- **Prediction, written before the run:** with noise 0.286 the agent drifts away from the band,
-  and with 0.05 it drifts less. If both stay close, PPO's problem is finding the band, not
-  keeping it.
-- **Reproduce** with a fresh output directory:
-
-  ```bash
-  uv run python -m tp_final_rl.band_cloning continue --clone-dir runs/2026-12-06_band_cloning --settings runs/2026-12-05_band_ppo_hpo/best.json --workers 6 --output-dir runs/2026-12-06_band_cloning_ppo
-  ```
-
-- **Result:** not run yet.
-- **Conclusion:** not run yet.
-
-### 2026-12-06_discrete_value_agents
-
-- **Author:** Joaquín León Alderete, run by Claude Code.
 - **Commit:** `58ba751`, clean at launch; `aggregate` from `e331c40`, which only adds
   provisional summaries of unfinished runs. Pull request: [#11](https://github.com/jleonalderete/tp-final-rl/pull/11).
 - **Goal:** Does a value-based agent with "no trade" as an explicit action learn the no-trade
@@ -1036,8 +1001,8 @@ growth gaps are measured in basis points of log growth over the episode.
 - **Reproduce** in a fresh output directory:
 
   ```bash
-  uv run python -m tp_final_rl.train_discrete sweep --workers 24 --output-dir runs/2026-12-06_discrete_value_agents
-  uv run python -m tp_final_rl.train_discrete aggregate --sweep-dir runs/2026-12-06_discrete_value_agents
+  uv run python -m tp_final_rl.train_discrete sweep --workers 24 --output-dir runs/discrete_value_agents
+  uv run python -m tp_final_rl.train_discrete aggregate --sweep-dir runs/discrete_value_agents
   ```
 
 - **Run:** Launched at 22:34 with 24 processes, QR-DQN first. The coordinator paused all workers

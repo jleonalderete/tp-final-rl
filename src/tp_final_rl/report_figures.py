@@ -22,11 +22,11 @@ from tp_final_rl.fixed_fraction import BASIS_POINTS, SWEEP_CONFIG, ZOOM_WINDOW
 
 FloatArray = NDArray[np.float64]
 
-SWEEP_RUN = "2026-12-06_fixed_fraction_sweep"
-CONSTANT_RATE_RUN = "2026-12-06_band_ppo_costs"
-DECAYING_RATE_RUN = "2026-12-06_band_ppo_costs_lr_decay"
-TD3_RUN = "2026-12-06_td3_cost_comparison"
-DISCRETE_RUN = "2026-12-06_discrete_value_agents"
+SWEEP_RUN = "fixed_fraction_sweep"
+CONSTANT_RATE_RUN = "band_ppo_costs"
+DECAYING_RATE_RUN = "band_ppo_costs_lr_decay"
+TD3_RUN = "td3_cost_comparison"
+DISCRETE_RUN = "discrete_value_agents"
 
 PPO_COSTS = (0.0, 0.001, 0.0025, 0.005, 0.01)
 POLICY_COSTS = (0.005, 0.01)

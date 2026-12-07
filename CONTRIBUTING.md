@@ -140,7 +140,7 @@ reviewer in person.
   commits off `main`, but GitHub keeps each one under its PR: record the short hash together
   with the PR number, and recover it with `git fetch origin pull/<N>/head`. Don't force-push a
   branch after citing one of its commits.
-- Each run writes to `runs/YYYY-MM-DD_<description>/`, which isn't versioned.
+- Each run writes to `runs/<description>/`, which isn't versioned.
 - Every run, training or evaluation, logs its metrics to TensorBoard in its run directory, and
   results are inspected there with `uv run tensorboard --logdir runs`. No ad hoc plotting
   scripts or loose images to look at a run.
