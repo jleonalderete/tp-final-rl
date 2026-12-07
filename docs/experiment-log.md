@@ -487,6 +487,7 @@ growth gaps are measured in basis points of log growth over the episode.
   For each annual SAC policy, the paired 95% interval for log growth versus Merton included
   zero. This comparison matches the number of market decisions across the tested
   configurations. SAC and PPO use different training updates and exploration settings.
+
 ### 2026-12-05_learned_model_planning
 
 - **Author:** Joaquín, with Claude Code.
