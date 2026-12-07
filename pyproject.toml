@@ -21,7 +21,9 @@ classifiers = [
 dependencies = [
   "gymnasium>=1.4",
   "matplotlib>=3.11.2",
+  "numba>=0.68.1",
   "numpy>=2.5.4",
+  "optuna>=5.1",
   "stable-baselines3==2.9.2",
   "tensorboard>=2.21",
   "torch==2.15",
